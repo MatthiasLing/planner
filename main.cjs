@@ -16,6 +16,17 @@ function initializeDatabase() {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS planning_sessions (
+      id TEXT PRIMARY KEY,
+      project_id INTEGER,
+      prompt TEXT NOT NULL,
+      state TEXT NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
 
   ipcMain.handle('projects:list', () => database.prepare('SELECT id, name, color FROM projects ORDER BY created_at, id').all());
   ipcMain.handle('projects:create', (_event, name, color) => {
@@ -34,14 +45,43 @@ function initializeDatabase() {
     database.prepare('DELETE FROM projects WHERE id = ?').run(id);
   });
 
+  const savePlanningSession = (snapshot) => {
+    database.prepare(`
+      INSERT INTO planning_sessions (id, project_id, prompt, state, snapshot_json)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        project_id = excluded.project_id,
+        prompt = excluded.prompt,
+        state = excluded.state,
+        snapshot_json = excluded.snapshot_json,
+        updated_at = CURRENT_TIMESTAMP
+    `).run(snapshot.id, snapshot.projectId, snapshot.prompt, snapshot.state, JSON.stringify(snapshot));
+  };
+
+  const loadPlanningSession = (sessionId) => {
+    const row = database.prepare('SELECT snapshot_json FROM planning_sessions WHERE id = ?').get(sessionId);
+    if (!row) return null;
+    const workflow = PlanningWorkflow.resume(JSON.parse(row.snapshot_json));
+    planningSessions.set(sessionId, workflow);
+    return workflow;
+  };
+
+  ipcMain.handle('planning:list', () => database.prepare(`
+    SELECT id, project_id AS projectId, prompt, state, created_at AS createdAt, updated_at AS updatedAt
+    FROM planning_sessions
+    ORDER BY updated_at DESC
+  `).all());
+
   ipcMain.handle('planning:start', (_event, { projectId, prompt }) => {
     const workflow = PlanningWorkflow.start({ projectId, prompt });
     planningSessions.set(workflow.session.id, workflow);
-    return workflow.snapshot();
+    const snapshot = workflow.snapshot();
+    savePlanningSession(snapshot);
+    return snapshot;
   });
-  ipcMain.handle('planning:get', (_event, sessionId) => planningSessions.get(sessionId)?.snapshot() ?? null);
+  ipcMain.handle('planning:get', (_event, sessionId) => (planningSessions.get(sessionId) ?? loadPlanningSession(sessionId))?.snapshot() ?? null);
   ipcMain.handle('planning:advance', (_event, { sessionId, action, payload }) => {
-    const workflow = planningSessions.get(sessionId);
+    const workflow = planningSessions.get(sessionId) ?? loadPlanningSession(sessionId);
     if (!workflow) throw new Error('Unknown planning session');
     const actions = {
       confirmRequirements: () => workflow.confirmRequirements(payload),
@@ -53,7 +93,9 @@ function initializeDatabase() {
       finalize: () => workflow.finalize(),
     };
     if (!actions[action]) throw new Error('Unknown planning action');
-    return actions[action]();
+    const snapshot = actions[action]();
+    savePlanningSession(snapshot);
+    return snapshot;
   });
 }
 
