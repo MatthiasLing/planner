@@ -15,13 +15,6 @@ function initializeDatabase() {
     )
   `);
 
-  const projectCount = database.prepare('SELECT COUNT(*) AS count FROM projects').get().count;
-  if (projectCount === 0) {
-    const insert = database.prepare('INSERT INTO projects (name, color) VALUES (?, ?)');
-    insert.run('Personal', '#7c6cf2');
-    insert.run('Work', '#f59e0b');
-  }
-
   ipcMain.handle('projects:list', () => database.prepare('SELECT id, name, color FROM projects ORDER BY created_at, id').all());
   ipcMain.handle('projects:create', (_event, name, color) => {
     const result = database.prepare('INSERT INTO projects (name, color) VALUES (?, ?)').run(name, color);
@@ -29,6 +22,10 @@ function initializeDatabase() {
   });
   ipcMain.handle('projects:rename', (_event, id, name) => {
     database.prepare('UPDATE projects SET name = ? WHERE id = ?').run(name, id);
+    return database.prepare('SELECT id, name, color FROM projects WHERE id = ?').get(id);
+  });
+  ipcMain.handle('projects:update', (_event, id, name, color) => {
+    database.prepare('UPDATE projects SET name = ?, color = ? WHERE id = ?').run(name, color, id);
     return database.prepare('SELECT id, name, color FROM projects WHERE id = ?').get(id);
   });
   ipcMain.handle('projects:delete', (_event, id) => {
