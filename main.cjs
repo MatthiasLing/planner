@@ -1,3 +1,4 @@
+const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 function createWindow() {
@@ -6,7 +7,7 @@ function createWindow() {
     height: 600,
   });
 
-  window.loadFile('index.html');
+  window.loadFile(path.join(__dirname, 'dist', 'index.html'));
 }
 
 app.whenReady().then(() => {
