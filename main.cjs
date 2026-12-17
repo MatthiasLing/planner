@@ -1,8 +1,10 @@
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { app, BrowserWindow, ipcMain } = require('electron');
+const { PlanningWorkflow } = require('./domain/planning-workflow.cjs');
 
 let database;
+const planningSessions = new Map();
 
 function initializeDatabase() {
   database = new DatabaseSync(path.join(app.getPath('userData'), 'planner.sqlite'));
@@ -30,6 +32,28 @@ function initializeDatabase() {
   });
   ipcMain.handle('projects:delete', (_event, id) => {
     database.prepare('DELETE FROM projects WHERE id = ?').run(id);
+  });
+
+  ipcMain.handle('planning:start', (_event, { projectId, prompt }) => {
+    const workflow = PlanningWorkflow.start({ projectId, prompt });
+    planningSessions.set(workflow.session.id, workflow);
+    return workflow.snapshot();
+  });
+  ipcMain.handle('planning:get', (_event, sessionId) => planningSessions.get(sessionId)?.snapshot() ?? null);
+  ipcMain.handle('planning:advance', (_event, { sessionId, action, payload }) => {
+    const workflow = planningSessions.get(sessionId);
+    if (!workflow) throw new Error('Unknown planning session');
+    const actions = {
+      confirmRequirements: () => workflow.confirmRequirements(payload),
+      generateStrategies: () => workflow.generateStrategies(),
+      retrieveCandidates: () => workflow.retrieveCandidates(),
+      generateDrafts: () => workflow.generateDrafts(),
+      selectCandidate: () => workflow.selectCandidate(...payload),
+      validate: () => workflow.validate(),
+      finalize: () => workflow.finalize(),
+    };
+    if (!actions[action]) throw new Error('Unknown planning action');
+    return actions[action]();
   });
 }
 
