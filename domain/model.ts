@@ -21,6 +21,7 @@ export interface CandidateSet { id: string; category: string; targetCount: numbe
 export interface TransitLeg { id: string; provider: string; from: string; to: string; mode: string; durationMinutes: number; walkingMinutes: number; transfers: number; feasible: boolean; }
 export interface Segment { id: string; order: number; category: string; candidateSet: CandidateSet; selectedCandidateId: string | null; transitLeg: TransitLeg | null; }
 export interface DraftItinerary { id: string; strategyId: string; label: string; confidence: number; segments: Segment[]; }
+export interface Preference { id: string; key: string; value: unknown; source: string; }
 
 export interface BaseEvent { id: string; createdAt: string; }
 export type PlanningEvent =
@@ -61,6 +62,7 @@ export function createCandidateSet(input: Omit<CandidateSet, 'id'>): CandidateSe
 export function createTransitLeg(input: Omit<TransitLeg, 'id'>): TransitLeg { return { id: randomUUID(), ...input }; }
 export function createSegment(input: Omit<Segment, 'id' | 'selectedCandidateId' | 'transitLeg'> & Partial<Pick<Segment, 'selectedCandidateId' | 'transitLeg'>>): Segment { return { id: randomUUID(), selectedCandidateId: null, transitLeg: null, ...input }; }
 export function createDraftItinerary(input: Omit<DraftItinerary, 'id'>): DraftItinerary { return { id: randomUUID(), ...input }; }
+export function createPreference(input: Omit<Preference, 'id'>): Preference { return { id: randomUUID(), ...input }; }
 
 export type PlanningEventInput =
   | { type: 'requirements_confirmed'; requirements: TripRequirements }
