@@ -27,9 +27,22 @@ function App() {
   }, []);
 
   async function startPlanning() {
-    setError('');
-    setSession(await window.planner.planning.start(null, prompt));
-    await refreshSessions();
+    try {
+      setError('');
+      setSession(await window.planner.planning.start(null, prompt));
+      await refreshSessions();
+    } catch (nextError) {
+      setError(nextError.message);
+    }
+  }
+
+  async function openSession(sessionId) {
+    try {
+      setError('');
+      setSession(await window.planner.planning.get(sessionId));
+    } catch (nextError) {
+      setError(nextError.message);
+    }
   }
 
   async function advance(action, payload) {
@@ -66,15 +79,15 @@ function App() {
 
   return (
     <main className="workflow-shell">
-      <header><p className="eyebrow">Phase 2 prototype</p><h1>Planner workflow</h1><p>Advance a mocked itinerary through each planning stage.</p></header>
+      <header><p className="eyebrow">Phase 2 prototype</p><h1>{session ? session.prompt : 'Planner workflow'}</h1><p>{session ? 'Continue where you left off.' : 'Advance a mocked itinerary through each planning stage.'}</p></header>
       {!session ? (
         <>
           <section className="card start-card"><label htmlFor="prompt">Planning prompt</label><textarea id="prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} /><button type="button" onClick={startPlanning}>Start planning</button></section>
-          {savedSessions.length > 0 && <section className="card saved-sessions"><h2>Saved sessions</h2>{savedSessions.map((savedSession) => <button className="saved-session" type="button" key={savedSession.id} onClick={async () => setSession(await window.planner.planning.get(savedSession.id))}><span>{savedSession.prompt}</span><small>{savedSession.state} · updated {new Date(savedSession.updatedAt).toLocaleString()}</small></button>)}</section>}
+          {savedSessions.length > 0 && <section className="card saved-sessions"><h2>Saved sessions</h2><p>Sessions are saved automatically after each step.</p>{savedSessions.map((savedSession) => <button className="saved-session" type="button" key={savedSession.id} onClick={() => openSession(savedSession.id)}><span>{savedSession.prompt}</span><small>{savedSession.state} · updated {new Date(savedSession.updatedAt).toLocaleString()}</small></button>)}</section>}
         </>
       ) : (
         <>
-          <section className="card status-card"><div><span className="eyebrow">Current state</span><strong>{session.state}</strong></div><div className="status-actions"><button className="secondary" type="button" onClick={() => setSession(null)}>All sessions</button><button type="button" onClick={runStep} disabled={!nextStep}>{nextStep?.[1] ?? 'Complete'}</button></div></section>
+          <section className="card status-card"><div><span className="eyebrow">Current state</span><strong>{session.state}</strong><small className="save-status">Saved automatically</small></div><div className="status-actions"><button className="secondary" type="button" onClick={() => setSession(null)}>All sessions</button><button type="button" onClick={runStep} disabled={!nextStep}>{nextStep?.[1] ?? 'Complete'}</button></div></section>
           <section className="steps">{steps.map(([state, label]) => <div className={`step ${state === session.state ? 'current' : ''} ${steps.findIndex(([item]) => item === session.state) > steps.findIndex(([item]) => item === state) ? 'complete' : ''}`} key={state}><span>{steps.findIndex(([item]) => item === state) + 1}</span><label>{label}</label></div>)}</section>
           <section className="card summary"><h2>Session summary</h2><p>{session.strategies.length} strategies · {session.segments.length} segments · {session.drafts.length} drafts</p><pre>{JSON.stringify(session.events, null, 2)}</pre></section>
         </>
