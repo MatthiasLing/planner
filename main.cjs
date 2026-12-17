@@ -1,7 +1,7 @@
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { app, BrowserWindow, ipcMain } = require('electron');
-const { PlanningWorkflow } = require('./domain/planning-workflow.cjs');
+const { PlanningWorkflow } = require('./build/domain/planning-workflow.js');
 
 let database;
 const planningSessions = new Map();
