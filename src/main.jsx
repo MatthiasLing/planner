@@ -285,6 +285,51 @@ function App() {
               ))}
             </section>
           )}
+          {isDevMode && (
+            <section className="card dev-tools">
+              <h2>Developer tools</h2>
+              <p>Use this to reset local planning data while developing.</p>
+              <button
+                className="danger"
+                type="button"
+                onClick={deleteAllSessions}
+                disabled={Boolean(loadingMessage)}
+              >
+                Delete all saved sessions
+              </button>
+            </section>
+          )}
+        </>
+      ) : (
+        <>
+          <section className="card status-card">
+            <div>
+              <span className="eyebrow">Current state</span>
+              <strong>{session.state}</strong>
+              <small className="save-status">Saved automatically</small>
+            </div>
+            <div className="status-actions">
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => setSession(null)}
+                disabled={Boolean(loadingMessage)}
+              >
+                All sessions
+              </button>
+              <button
+                type="button"
+                onClick={runStep}
+                disabled={!nextStep || !workflowReady}
+              >
+                {loadingMessage
+                  ? "Working…"
+                  : !modelReady && session.state === "clarifying"
+                    ? "Waiting for model…"
+                    : (nextStep?.[1] ?? "Complete")}
+              </button>
+            </div>
+          </section>
           {pendingRequirements && (
             <section className="card geography-card">
               <h2>Where should Planner search?</h2>
@@ -336,51 +381,6 @@ function App() {
               </div>
             </section>
           )}
-          {isDevMode && (
-            <section className="card dev-tools">
-              <h2>Developer tools</h2>
-              <p>Use this to reset local planning data while developing.</p>
-              <button
-                className="danger"
-                type="button"
-                onClick={deleteAllSessions}
-                disabled={Boolean(loadingMessage)}
-              >
-                Delete all saved sessions
-              </button>
-            </section>
-          )}
-        </>
-      ) : (
-        <>
-          <section className="card status-card">
-            <div>
-              <span className="eyebrow">Current state</span>
-              <strong>{session.state}</strong>
-              <small className="save-status">Saved automatically</small>
-            </div>
-            <div className="status-actions">
-              <button
-                className="secondary"
-                type="button"
-                onClick={() => setSession(null)}
-                disabled={Boolean(loadingMessage)}
-              >
-                All sessions
-              </button>
-              <button
-                type="button"
-                onClick={runStep}
-                disabled={!nextStep || !workflowReady}
-              >
-                {loadingMessage
-                  ? "Working…"
-                  : !modelReady && session.state === "clarifying"
-                    ? "Waiting for model…"
-                    : (nextStep?.[1] ?? "Complete")}
-              </button>
-            </div>
-          </section>
           <section className="steps">
             {steps.map(([state, label]) => (
               <div
