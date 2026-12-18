@@ -18,6 +18,7 @@ const priceLevels: Record<string, number> = {
 
 const places = sampleData.places.map((place) => ({
   providerId: place.id,
+  location: place.location,
   name: place.displayName.text,
   category: place.category,
   area: place.area,
