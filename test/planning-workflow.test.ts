@@ -4,6 +4,11 @@ import { createGooglePlacesProvider } from "../domain/google-places";
 import { createTripRequirements } from "../domain/model";
 import { createMockPlacesProvider } from "../domain/mock-providers";
 import {
+  createLocalTransitProvider,
+  findNearestStation,
+  findStationPath,
+} from "../domain/local-transit";
+import {
   PlanningWorkflow,
   runMockPlanningFlow,
 } from "../domain/planning-workflow";
@@ -148,4 +153,22 @@ test("keeps mock candidates available for a broad NYC location", async () => {
     area: "New York City",
   });
   assert.equal(candidates.length, 5);
+});
+
+test("finds a local subway path between anchored places", () => {
+  const provider = createLocalTransitProvider();
+  const leg = provider.calculate({
+    from: { latitude: 40.7359, longitude: -73.9906 },
+    to: { latitude: 40.7167, longitude: -73.9625 },
+  });
+  assert.equal(leg.feasible, true);
+  assert.deepEqual(leg.routeStationIds, ["union-square", "bedford-avenue"]);
+  assert.equal(
+    findNearestStation({ latitude: 40.7359, longitude: -73.9906 })?.station.id,
+    "union-square",
+  );
+  assert.deepEqual(findStationPath("union-square", "bedford-avenue"), [
+    "union-square",
+    "bedford-avenue",
+  ]);
 });

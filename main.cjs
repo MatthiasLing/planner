@@ -11,6 +11,9 @@ const {
 const {
   createGooglePlacesProvider,
 } = require("./build/domain/google-places.js");
+const {
+  createLocalTransitProvider,
+} = require("./build/domain/local-transit.js");
 
 const execFileAsync = promisify(execFile);
 const lmsPath = process.env.LMS_PATH ?? "/Users/matthias/.lmstudio/bin/lms";
@@ -24,6 +27,7 @@ const planningSessions = new Map();
 const placesProvider = process.env.GOOGLE_PLACES_API_KEY
   ? createGooglePlacesProvider({ apiKey: process.env.GOOGLE_PLACES_API_KEY })
   : undefined;
+const routesProvider = createLocalTransitProvider();
 
 function setLocalModelStatus(state, message) {
   localModelStatus = { state, message };
@@ -163,6 +167,7 @@ function initializeDatabase() {
     if (!row) return null;
     const workflow = PlanningWorkflow.resume(JSON.parse(row.snapshot_json), {
       places: placesProvider,
+      routes: routesProvider,
     });
     planningSessions.set(sessionId, workflow);
     return workflow;
@@ -193,6 +198,7 @@ function initializeDatabase() {
     const workflow = new PlanningWorkflow(
       PlanningWorkflow.start({ projectId, prompt }).session,
       placesProvider,
+      routesProvider,
     );
     planningSessions.set(workflow.session.id, workflow);
     const snapshot = workflow.snapshot();

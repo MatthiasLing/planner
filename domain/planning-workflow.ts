@@ -171,8 +171,8 @@ export class PlanningWorkflow {
       const first = segment.candidateSet.candidates[0];
       if (first) {
         segment.transitLeg = this.routes.calculate({
-          from: "Union Square",
-          to: first.place.address,
+          from: { latitude: 40.7359, longitude: -73.9906 },
+          to: first.place.location ?? first.place.address,
         });
       }
     });
