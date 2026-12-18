@@ -7,6 +7,8 @@
   "scripts": {
     "build": "pnpm build:domain && vite build",
     "build:domain": "tsc --project tsconfig.json",
+    "format": "prettier --write domain/*.ts main.cjs preload.cjs src/main.jsx src/styles.css test/planning-workflow.test.ts",
+    "format:check": "prettier --check domain/*.ts main.cjs preload.cjs src/main.jsx src/styles.css test/planning-workflow.test.ts",
     "start": "pnpm build && electron .",
     "test": "pnpm build:domain && node --test build/test/planning-workflow.test.js",
     "dev": "vite"
@@ -15,6 +17,7 @@
     "@types/node": "^22.10.2",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^39.2.7",
+    "prettier": "3.5.3",
     "typescript": "^5.7.2",
     "vite": "^8.4.4"
   },

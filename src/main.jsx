@@ -1,94 +1,121 @@
-import { StrictMode, useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import './styles.css';
+import { StrictMode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "./styles.css";
 
 const steps = [
-  ['clarifying', 'Confirm requirements', { date: '2026-12-21', time: '18:00', location: 'New York City', activities: ['coffee', 'activity'] }],
-  ['requirements_confirmed', 'Generate strategies'],
-  ['strategies_generated', 'Retrieve candidates'],
-  ['candidates_ready', 'Generate drafts'],
-  ['drafts_ready', 'Select first candidates'],
-  ['selection_pending', 'Validate itinerary'],
-  ['validated', 'Finalize itinerary'],
+  [
+    "clarifying",
+    "Confirm requirements",
+    {
+      date: "2026-12-21",
+      time: "18:00",
+      location: "New York City",
+      activities: ["coffee", "activity"],
+    },
+  ],
+  ["requirements_confirmed", "Generate strategies"],
+  ["strategies_generated", "Retrieve candidates"],
+  ["candidates_ready", "Generate drafts"],
+  ["drafts_ready", "Select first candidates"],
+  ["selection_pending", "Validate itinerary"],
+  ["validated", "Finalize itinerary"],
 ];
 
 function App() {
-  const [prompt, setPrompt] = useState('Plan a coffee date and activity in NYC');
+  const [prompt, setPrompt] = useState(
+    "Plan a coffee date and activity in NYC",
+  );
   const [session, setSession] = useState(null);
   const [savedSessions, setSavedSessions] = useState([]);
-  const [error, setError] = useState('');
-  const [loadingMessage, setLoadingMessage] = useState('');
+  const [error, setError] = useState("");
+  const [loadingMessage, setLoadingMessage] = useState("");
   const [isDevMode, setIsDevMode] = useState(false);
-  const [modelStatus, setModelStatus] = useState({ state: 'checking', message: 'Checking local model…' });
+  const [modelStatus, setModelStatus] = useState({
+    state: "checking",
+    message: "Checking local model…",
+  });
 
   async function refreshSessions() {
     setSavedSessions(await window.planner.planning.list());
   }
 
   useEffect(() => {
-    setLoadingMessage('Loading saved sessions…');
-    Promise.all([refreshSessions(), window.planner.app.isDevMode().then(setIsDevMode)])
+    setLoadingMessage("Loading saved sessions…");
+    Promise.all([
+      refreshSessions(),
+      window.planner.app.isDevMode().then(setIsDevMode),
+    ])
       .catch((nextError) => setError(nextError.message))
-      .finally(() => setLoadingMessage(''));
+      .finally(() => setLoadingMessage(""));
   }, []);
 
   useEffect(() => {
     let unsubscribe;
-    window.planner.llm.getStatus().then(setModelStatus).catch((nextError) => setError(nextError.message));
+    window.planner.llm
+      .getStatus()
+      .then(setModelStatus)
+      .catch((nextError) => setError(nextError.message));
     unsubscribe = window.planner.llm.onStatus(setModelStatus);
     return () => unsubscribe();
   }, []);
 
   async function deleteAllSessions() {
-    if (!window.confirm('Delete all saved planning sessions? This cannot be undone.')) return;
+    if (
+      !window.confirm(
+        "Delete all saved planning sessions? This cannot be undone.",
+      )
+    )
+      return;
     try {
-      setError('');
-      setLoadingMessage('Deleting saved sessions…');
+      setError("");
+      setLoadingMessage("Deleting saved sessions…");
       await window.planner.planning.deleteAll();
       setSession(null);
       await refreshSessions();
     } catch (nextError) {
       setError(nextError.message);
     } finally {
-      setLoadingMessage('');
+      setLoadingMessage("");
     }
   }
 
   async function startPlanning() {
     try {
-      setError('');
-      setLoadingMessage('Creating planning session…');
+      setError("");
+      setLoadingMessage("Creating planning session…");
       setSession(await window.planner.planning.start(null, prompt));
       await refreshSessions();
     } catch (nextError) {
       setError(nextError.message);
     } finally {
-      setLoadingMessage('');
+      setLoadingMessage("");
     }
   }
 
   async function openSession(sessionId) {
     try {
-      setError('');
-      setLoadingMessage('Opening saved session…');
+      setError("");
+      setLoadingMessage("Opening saved session…");
       setSession(await window.planner.planning.get(sessionId));
     } catch (nextError) {
       setError(nextError.message);
     } finally {
-      setLoadingMessage('');
+      setLoadingMessage("");
     }
   }
 
   async function advance(action, payload) {
     try {
-      setError('');
-      setLoadingMessage('Saving workflow step…');
-      setSession(await window.planner.planning.advance(session.id, action, payload));
+      setError("");
+      setLoadingMessage("Saving workflow step…");
+      setSession(
+        await window.planner.planning.advance(session.id, action, payload),
+      );
       await refreshSessions();
     } catch (nextError) {
       setError(nextError.message);
     } finally {
-      setLoadingMessage('');
+      setLoadingMessage("");
     }
   }
 
@@ -96,63 +123,197 @@ function App() {
     try {
       const step = steps.find(([state]) => state === session.state);
       if (!step) return;
-      if (session.state === 'clarifying') {
-        setError('');
-        setLoadingMessage('Extracting requirements with the local model…');
-        const requirements = await window.planner.planning.extractIntent(session.id);
-        setLoadingMessage('Confirming requirements…');
-        return advance('confirmRequirements', requirements);
+      if (session.state === "clarifying") {
+        setError("");
+        setLoadingMessage("Extracting requirements with the local model…");
+        const requirements = await window.planner.planning.extractIntent(
+          session.id,
+        );
+        setLoadingMessage("Confirming requirements…");
+        return advance("confirmRequirements", requirements);
       }
-      if (session.state === 'drafts_ready') {
+      if (session.state === "drafts_ready") {
         for (const segment of session.segments) {
-          await advance('selectCandidate', [segment.id, segment.candidateSet.candidates[0].id]);
+          await advance("selectCandidate", [
+            segment.id,
+            segment.candidateSet.candidates[0].id,
+          ]);
         }
         return;
       }
       const actions = {
-        requirements_confirmed: 'generateStrategies',
-        strategies_generated: 'retrieveCandidates',
-        candidates_ready: 'generateDrafts',
-        selection_pending: 'validate',
-        validated: 'finalize',
+        requirements_confirmed: "generateStrategies",
+        strategies_generated: "retrieveCandidates",
+        candidates_ready: "generateDrafts",
+        selection_pending: "validate",
+        validated: "finalize",
       };
       return advance(actions[session.state]);
     } catch (nextError) {
       setError(nextError.message);
     } finally {
-      setLoadingMessage('');
+      setLoadingMessage("");
     }
   }
 
   const nextStep = session && steps.find(([state]) => state === session.state);
-  const modelReady = modelStatus.state === 'ready';
-  const workflowReady = !loadingMessage && (!session || session.state !== 'clarifying' || modelReady);
+  const modelReady = modelStatus.state === "ready";
+  const workflowReady =
+    !loadingMessage &&
+    (!session || session.state !== "clarifying" || modelReady);
 
   return (
     <main className="workflow-shell">
-      <header><p className="eyebrow">Phase 2 prototype</p><h1>{session ? session.prompt : 'Planner workflow'}</h1><p>{session ? 'Continue where you left off.' : 'Advance a mocked itinerary through each planning stage.'}</p></header>
-      {modelStatus.state !== 'ready' && <div className={`notice ${modelStatus.state === 'error' ? 'error' : 'loading'}`} role={modelStatus.state === 'error' ? 'alert' : 'status'}><span className="spinner" aria-hidden="true" />{modelStatus.message}</div>}
-      {loadingMessage && <div className="notice loading" role="status"><span className="spinner" aria-hidden="true" />{loadingMessage}</div>}
-      {error && <div className="notice error" role="alert">{error}</div>}
+      <header>
+        <p className="eyebrow">Phase 2 prototype</p>
+        <h1>{session ? session.prompt : "Planner workflow"}</h1>
+        <p>
+          {session
+            ? "Continue where you left off."
+            : "Advance a mocked itinerary through each planning stage."}
+        </p>
+      </header>
+      {modelStatus.state !== "ready" && (
+        <div
+          className={`notice ${modelStatus.state === "error" ? "error" : "loading"}`}
+          role={modelStatus.state === "error" ? "alert" : "status"}
+        >
+          <span className="spinner" aria-hidden="true" />
+          {modelStatus.message}
+        </div>
+      )}
+      {loadingMessage && (
+        <div className="notice loading" role="status">
+          <span className="spinner" aria-hidden="true" />
+          {loadingMessage}
+        </div>
+      )}
+      {error && (
+        <div className="notice error" role="alert">
+          {error}
+        </div>
+      )}
       {!session ? (
         <>
-          <section className="card start-card"><label htmlFor="prompt">Planning prompt</label><textarea id="prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={Boolean(loadingMessage)} /><button type="button" onClick={startPlanning} disabled={Boolean(loadingMessage)}>Start planning</button></section>
-          <section className="card key-card"><h2>Local model</h2><p>Intent extraction uses lmstudio-community/Qwen3.5-2B-MLX-4bit through LM Studio at http://localhost:1235/v1/chat/completions.</p></section>
-          {savedSessions.length > 0 && <section className="card saved-sessions"><h2>Saved sessions</h2><p>Sessions are saved automatically after each step.</p>{savedSessions.map((savedSession) => <button className="saved-session" type="button" key={savedSession.id} onClick={() => openSession(savedSession.id)} disabled={Boolean(loadingMessage)}><span>{savedSession.prompt}</span><small>{savedSession.state} · updated {new Date(savedSession.updatedAt).toLocaleString()}</small></button>)}</section>}
-          {isDevMode && <section className="card dev-tools"><h2>Developer tools</h2><p>Use this to reset local planning data while developing.</p><button className="danger" type="button" onClick={deleteAllSessions} disabled={Boolean(loadingMessage)}>Delete all saved sessions</button></section>}
+          <section className="card start-card">
+            <label htmlFor="prompt">Planning prompt</label>
+            <textarea
+              id="prompt"
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              disabled={Boolean(loadingMessage)}
+            />
+            <button
+              type="button"
+              onClick={startPlanning}
+              disabled={Boolean(loadingMessage)}
+            >
+              Start planning
+            </button>
+          </section>
+          <section className="card key-card">
+            <h2>Local model</h2>
+            <p>
+              Intent extraction uses lmstudio-community/Qwen3.5-2B-MLX-4bit
+              through LM Studio at http://localhost:1235/v1/chat/completions.
+            </p>
+          </section>
+          {savedSessions.length > 0 && (
+            <section className="card saved-sessions">
+              <h2>Saved sessions</h2>
+              <p>Sessions are saved automatically after each step.</p>
+              {savedSessions.map((savedSession) => (
+                <button
+                  className="saved-session"
+                  type="button"
+                  key={savedSession.id}
+                  onClick={() => openSession(savedSession.id)}
+                  disabled={Boolean(loadingMessage)}
+                >
+                  <span>{savedSession.prompt}</span>
+                  <small>
+                    {savedSession.state} · updated{" "}
+                    {new Date(savedSession.updatedAt).toLocaleString()}
+                  </small>
+                </button>
+              ))}
+            </section>
+          )}
+          {isDevMode && (
+            <section className="card dev-tools">
+              <h2>Developer tools</h2>
+              <p>Use this to reset local planning data while developing.</p>
+              <button
+                className="danger"
+                type="button"
+                onClick={deleteAllSessions}
+                disabled={Boolean(loadingMessage)}
+              >
+                Delete all saved sessions
+              </button>
+            </section>
+          )}
         </>
       ) : (
         <>
-          <section className="card status-card"><div><span className="eyebrow">Current state</span><strong>{session.state}</strong><small className="save-status">Saved automatically</small></div><div className="status-actions"><button className="secondary" type="button" onClick={() => setSession(null)} disabled={Boolean(loadingMessage)}>All sessions</button><button type="button" onClick={runStep} disabled={!nextStep || !workflowReady}>{loadingMessage ? 'Working…' : !modelReady && session.state === 'clarifying' ? 'Waiting for model…' : nextStep?.[1] ?? 'Complete'}</button></div></section>
-          <section className="steps">{steps.map(([state, label]) => <div className={`step ${state === session.state ? 'current' : ''} ${steps.findIndex(([item]) => item === session.state) > steps.findIndex(([item]) => item === state) ? 'complete' : ''}`} key={state}><span>{steps.findIndex(([item]) => item === state) + 1}</span><label>{state === 'clarifying' ? 'Extract and confirm requirements' : label}</label></div>)}</section>
-          <section className="card summary"><h2>Session summary</h2><p>{session.strategies.length} strategies · {session.segments.length} segments · {session.drafts.length} drafts</p><pre>{JSON.stringify(session.events, null, 2)}</pre></section>
+          <section className="card status-card">
+            <div>
+              <span className="eyebrow">Current state</span>
+              <strong>{session.state}</strong>
+              <small className="save-status">Saved automatically</small>
+            </div>
+            <div className="status-actions">
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => setSession(null)}
+                disabled={Boolean(loadingMessage)}
+              >
+                All sessions
+              </button>
+              <button
+                type="button"
+                onClick={runStep}
+                disabled={!nextStep || !workflowReady}
+              >
+                {loadingMessage
+                  ? "Working…"
+                  : !modelReady && session.state === "clarifying"
+                    ? "Waiting for model…"
+                    : (nextStep?.[1] ?? "Complete")}
+              </button>
+            </div>
+          </section>
+          <section className="steps">
+            {steps.map(([state, label]) => (
+              <div
+                className={`step ${state === session.state ? "current" : ""} ${steps.findIndex(([item]) => item === session.state) > steps.findIndex(([item]) => item === state) ? "complete" : ""}`}
+                key={state}
+              >
+                <span>{steps.findIndex(([item]) => item === state) + 1}</span>
+                <label>
+                  {state === "clarifying"
+                    ? "Extract and confirm requirements"
+                    : label}
+                </label>
+              </div>
+            ))}
+          </section>
+          <section className="card summary">
+            <h2>Session summary</h2>
+            <p>
+              {session.strategies.length} strategies · {session.segments.length}{" "}
+              segments · {session.drafts.length} drafts
+            </p>
+            <pre>{JSON.stringify(session.events, null, 2)}</pre>
+          </section>
         </>
       )}
     </main>
   );
 }
 
-createRoot(document.getElementById('root')).render(
+createRoot(document.getElementById("root")).render(
   <StrictMode>
     <App />
   </StrictMode>,
