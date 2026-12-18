@@ -35,8 +35,6 @@ function App() {
     "Plan a coffee date and activity in NYC",
   );
   const [session, setSession] = useState(null);
-  const [pendingRequirements, setPendingRequirements] = useState(null);
-  const [areaInput, setAreaInput] = useState("");
   const [savedSessions, setSavedSessions] = useState([]);
   const [error, setError] = useState("");
   const [loadingMessage, setLoadingMessage] = useState("");
@@ -140,8 +138,8 @@ function App() {
         const requirements = await window.planner.planning.extractIntent(
           session.id,
         );
-        setPendingRequirements(requirements);
-        return;
+        setLoadingMessage("Confirming requirements…");
+        return advance("confirmRequirements", requirements);
       }
       if (session.state === "drafts_ready") {
         for (const segment of session.segments) {
@@ -167,45 +165,10 @@ function App() {
     }
   }
 
-  async function confirmGeography(geographyMode) {
-    const locations = pendingRequirements.locations?.length
-      ? pendingRequirements.locations
-      : pendingRequirements.location
-        ? [pendingRequirements.location]
-        : [];
-    if (geographyMode === "location_based" && !locations.length) return;
-    const requirements = {
-      ...pendingRequirements,
-      geographyMode,
-      locations,
-    };
-    setPendingRequirements(null);
-    await advance("confirmRequirements", requirements);
-  }
-
-  async function interpretGeography() {
-    if (!areaInput.trim()) return;
-    try {
-      setError("");
-      setLoadingMessage("Interpreting geographic preference…");
-      const requirements = await window.planner.planning.extractIntent(
-        session.id,
-        `${session.prompt}\n\nGeographic clarification: ${areaInput}`,
-      );
-      setPendingRequirements(requirements);
-      setAreaInput("");
-    } catch (nextError) {
-      setError(nextError.message);
-    } finally {
-      setLoadingMessage("");
-    }
-  }
-
   const nextStep = session && steps.find(([state]) => state === session.state);
   const modelReady = modelStatus.state === "ready";
   const workflowReady =
     !loadingMessage &&
-    !pendingRequirements &&
     (!session || session.state !== "clarifying" || modelReady);
 
   return (
@@ -330,57 +293,6 @@ function App() {
               </button>
             </div>
           </section>
-          {pendingRequirements && (
-            <section className="card geography-card">
-              <h2>Where should Planner search?</h2>
-              <p>
-                Use areas to keep the itinerary geographically focused, or let
-                Planner find the strongest options anywhere in NYC.
-              </p>
-              <p>
-                {pendingRequirements.locations?.length ||
-                pendingRequirements.location
-                  ? `Inferred areas: ${(pendingRequirements.locations?.length ? pendingRequirements.locations : [pendingRequirements.location]).join(", ")}`
-                  : "No specific area was inferred yet."}
-              </p>
-              <label htmlFor="areas">Add a geographic preference</label>
-              <input
-                id="areas"
-                value={areaInput}
-                onChange={(event) => setAreaInput(event.target.value)}
-                placeholder="Somewhere near Williamsburg, but not too far from Manhattan"
-              />
-              <div className="geography-actions">
-                <button
-                  className="secondary"
-                  type="button"
-                  onClick={interpretGeography}
-                  disabled={!areaInput.trim() || Boolean(loadingMessage)}
-                >
-                  Interpret preference
-                </button>
-                <button
-                  type="button"
-                  onClick={() => confirmGeography("location_based")}
-                  disabled={
-                    !(
-                      pendingRequirements.locations?.length ||
-                      pendingRequirements.location
-                    ) || Boolean(loadingMessage)
-                  }
-                >
-                  Search inferred areas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => confirmGeography("flexible")}
-                  disabled={Boolean(loadingMessage)}
-                >
-                  Be flexible
-                </button>
-              </div>
-            </section>
-          )}
           <section className="steps">
             {steps.map(([state, label]) => (
               <div

@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld("planner", {
     advance: (sessionId, action, payload) =>
       ipcRenderer.invoke("planning:advance", { sessionId, action, payload }),
     get: (sessionId) => ipcRenderer.invoke("planning:get", sessionId),
-    extractIntent: (sessionId, prompt) =>
-      ipcRenderer.invoke("planning:extract-intent", sessionId, prompt),
+    extractIntent: (sessionId) =>
+      ipcRenderer.invoke("planning:extract-intent", sessionId),
   },
 });

@@ -113,28 +113,6 @@ textarea {
   border: 1px solid #d6d8e1;
   border-radius: 8px;
 }
-.geography-card {
-  display: grid;
-  gap: 10px;
-  margin-top: 20px;
-}
-.geography-card h2,
-.geography-card p {
-  margin: 0;
-}
-.geography-card p {
-  color: #656a78;
-  font-size: 13px;
-}
-.geography-card input {
-  padding: 10px 12px;
-  border: 1px solid #d6d8e1;
-  border-radius: 8px;
-}
-.geography-actions {
-  display: flex;
-  gap: 8px;
-}
 button {
   padding: 10px 14px;
   color: #fff;

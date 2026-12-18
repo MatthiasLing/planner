@@ -206,22 +206,19 @@ function initializeDatabase() {
         planningSessions.get(sessionId) ?? loadPlanningSession(sessionId)
       )?.snapshot() ?? null,
   );
-  ipcMain.handle(
-    "planning:extract-intent",
-    async (_event, sessionId, promptOverride) => {
-      const workflow =
-        planningSessions.get(sessionId) ?? loadPlanningSession(sessionId);
-      if (!workflow) throw new Error("Unknown planning session");
-      const requirements = await extractTripRequirements(
-        new OpenAI({ apiKey: "lm-studio", baseURL: lmStudioBaseUrl }),
-        promptOverride ?? workflow.session.prompt,
-        activeModelKey,
-      );
-      const snapshot = workflow.recordIntent(requirements);
-      savePlanningSession(snapshot);
-      return requirements;
-    },
-  );
+  ipcMain.handle("planning:extract-intent", async (_event, sessionId) => {
+    const workflow =
+      planningSessions.get(sessionId) ?? loadPlanningSession(sessionId);
+    if (!workflow) throw new Error("Unknown planning session");
+    const requirements = await extractTripRequirements(
+      new OpenAI({ apiKey: "lm-studio", baseURL: lmStudioBaseUrl }),
+      workflow.session.prompt,
+      activeModelKey,
+    );
+    const snapshot = workflow.recordIntent(requirements);
+    savePlanningSession(snapshot);
+    return requirements;
+  });
   ipcMain.handle(
     "planning:advance",
     async (_event, { sessionId, action, payload }) => {

@@ -146,7 +146,9 @@ export function createTripRequirements(
     ...requirements,
     geographyMode:
       input.geographyMode ??
-      (requirements.locations.length || requirements.anchors.length
+      (requirements.location ||
+      requirements.locations.length ||
+      requirements.anchors.length
         ? "location_based"
         : "flexible"),
   };
