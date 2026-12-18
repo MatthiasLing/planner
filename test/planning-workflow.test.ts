@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createGooglePlacesProvider } from "../domain/google-places";
 import { createTripRequirements } from "../domain/model";
+import { createMockPlacesProvider } from "../domain/mock-providers";
 import {
   PlanningWorkflow,
   runMockPlanningFlow,
 } from "../domain/planning-workflow";
 
-test("runs a complete planning flow with mocked providers", () => {
-  const result = runMockPlanningFlow({
+test("runs a complete planning flow with mocked providers", async () => {
+  const result = await runMockPlanningFlow({
     projectId: 1,
     prompt: "Plan a date night in NYC",
   });
@@ -15,10 +17,11 @@ test("runs a complete planning flow with mocked providers", () => {
   assert.equal(result.strategies.length, 3);
   assert.equal(result.segments.length, 2);
   assert.equal(result.drafts.length, 3);
+  assert.equal(result.segments[0].candidateSet.targetCount, 5);
   assert.ok(result.events.some(({ type }) => type === "itinerary_finalized"));
 });
 
-test("resumes a workflow from a serialized snapshot", () => {
+test("resumes a workflow from a serialized snapshot", async () => {
   const workflow = PlanningWorkflow.start({
     projectId: 1,
     prompt: "Find coffee and an activity",
@@ -26,7 +29,7 @@ test("resumes a workflow from a serialized snapshot", () => {
   workflow.confirmRequirements({ activities: ["coffee", "activity"] });
   workflow.generateStrategies();
   const resumed = PlanningWorkflow.resume(structuredClone(workflow.snapshot()));
-  resumed.retrieveCandidates();
+  await resumed.retrieveCandidates();
   assert.equal(resumed.snapshot().state, "candidates_ready");
 });
 
@@ -43,7 +46,7 @@ test("records extracted requirements before confirmation", () => {
     assert.deepEqual(event.requirements, requirements);
 });
 
-test("rejects invalid state transitions and selections", () => {
+test("rejects invalid state transitions and selections", async () => {
   const workflow = PlanningWorkflow.start({
     projectId: 1,
     prompt: "Plan a day",
@@ -54,10 +57,95 @@ test("rejects invalid state transitions and selections", () => {
   );
   workflow.confirmRequirements({ activities: ["coffee"] });
   workflow.generateStrategies();
-  workflow.retrieveCandidates();
+  await workflow.retrieveCandidates();
   workflow.generateDrafts();
   assert.throws(
     () => workflow.selectCandidate("missing", "missing"),
     /does not belong/,
   );
+});
+
+test("supports location-based and flexible geography modes", async () => {
+  const locationWorkflow = PlanningWorkflow.start({
+    projectId: 1,
+    prompt: "Coffee in Chelsea or SoHo",
+  });
+  locationWorkflow.confirmRequirements({
+    activities: ["coffee"],
+    locations: ["Chelsea", "SoHo"],
+    geographyMode: "location_based",
+  });
+  locationWorkflow.generateStrategies();
+  await locationWorkflow.retrieveCandidates();
+  assert.equal(
+    locationWorkflow.snapshot().requirements?.geographyMode,
+    "location_based",
+  );
+  const areas = new Set(
+    locationWorkflow
+      .snapshot()
+      .segments[0].candidateSet.candidates.map(({ place }) => place.area),
+  );
+  assert.equal(areas.size, 2);
+
+  const flexibleWorkflow = PlanningWorkflow.start({
+    projectId: 1,
+    prompt: "Find a museum and coffee",
+  });
+  flexibleWorkflow.confirmRequirements({
+    activities: ["museum", "coffee"],
+    geographyMode: "flexible",
+  });
+  flexibleWorkflow.generateStrategies();
+  await flexibleWorkflow.retrieveCandidates();
+  assert.equal(
+    flexibleWorkflow.snapshot().requirements?.geographyMode,
+    "flexible",
+  );
+});
+
+test("normalizes Google Places results with attribution", async () => {
+  let request: RequestInit | undefined;
+  const provider = createGooglePlacesProvider({
+    apiKey: "test-key",
+    fetcher: async (_url, init) => {
+      request = init;
+      return new Response(
+        JSON.stringify({
+          places: [
+            {
+              id: "places/123",
+              location: { latitude: 40.7359, longitude: -74.0036 },
+              displayName: { text: "Cafe Test" },
+              primaryType: "cafe",
+              formattedAddress: "1 Main Street, New York, NY",
+              rating: 4.5,
+              priceLevel: "PRICE_LEVEL_MODERATE",
+              googleMapsUri: "https://maps.google.com/?cid=123",
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    },
+  });
+
+  const [candidate] = await provider.search({ category: "coffee" });
+  assert.equal(candidate.place.providerId, "places/123");
+  assert.deepEqual(candidate.place.location, {
+    latitude: 40.7359,
+    longitude: -74.0036,
+  });
+  assert.equal(candidate.place.priceLevel, 2);
+  assert.equal(candidate.source, "google-places");
+  assert.equal(candidate.sourceUrl, "https://maps.google.com/?cid=123");
+  assert.match(String(request?.body), /coffee New York City/);
+});
+
+test("keeps mock candidates available for a broad NYC location", async () => {
+  const candidates = await createMockPlacesProvider().search({
+    category: "coffee",
+    area: "New York City",
+  });
+  assert.equal(candidates.length, 5);
 });

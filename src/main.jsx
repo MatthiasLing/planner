@@ -2,6 +2,15 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 
+function groupCandidatesByArea(candidates) {
+  return candidates.reduce((groups, candidate) => {
+    const area = candidate.place.area || "Other areas";
+    groups[area] ??= [];
+    groups[area].push(candidate);
+    return groups;
+  }, {});
+}
+
 const steps = [
   [
     "clarifying",
@@ -26,6 +35,8 @@ function App() {
     "Plan a coffee date and activity in NYC",
   );
   const [session, setSession] = useState(null);
+  const [pendingRequirements, setPendingRequirements] = useState(null);
+  const [areaInput, setAreaInput] = useState("");
   const [savedSessions, setSavedSessions] = useState([]);
   const [error, setError] = useState("");
   const [loadingMessage, setLoadingMessage] = useState("");
@@ -129,8 +140,8 @@ function App() {
         const requirements = await window.planner.planning.extractIntent(
           session.id,
         );
-        setLoadingMessage("Confirming requirements…");
-        return advance("confirmRequirements", requirements);
+        setPendingRequirements(requirements);
+        return;
       }
       if (session.state === "drafts_ready") {
         for (const segment of session.segments) {
@@ -156,10 +167,45 @@ function App() {
     }
   }
 
+  async function confirmGeography(geographyMode) {
+    const locations = pendingRequirements.locations?.length
+      ? pendingRequirements.locations
+      : pendingRequirements.location
+        ? [pendingRequirements.location]
+        : [];
+    if (geographyMode === "location_based" && !locations.length) return;
+    const requirements = {
+      ...pendingRequirements,
+      geographyMode,
+      locations,
+    };
+    setPendingRequirements(null);
+    await advance("confirmRequirements", requirements);
+  }
+
+  async function interpretGeography() {
+    if (!areaInput.trim()) return;
+    try {
+      setError("");
+      setLoadingMessage("Interpreting geographic preference…");
+      const requirements = await window.planner.planning.extractIntent(
+        session.id,
+        `${session.prompt}\n\nGeographic clarification: ${areaInput}`,
+      );
+      setPendingRequirements(requirements);
+      setAreaInput("");
+    } catch (nextError) {
+      setError(nextError.message);
+    } finally {
+      setLoadingMessage("");
+    }
+  }
+
   const nextStep = session && steps.find(([state]) => state === session.state);
   const modelReady = modelStatus.state === "ready";
   const workflowReady =
     !loadingMessage &&
+    !pendingRequirements &&
     (!session || session.state !== "clarifying" || modelReady);
 
   return (
@@ -239,6 +285,57 @@ function App() {
               ))}
             </section>
           )}
+          {pendingRequirements && (
+            <section className="card geography-card">
+              <h2>Where should Planner search?</h2>
+              <p>
+                Use areas to keep the itinerary geographically focused, or let
+                Planner find the strongest options anywhere in NYC.
+              </p>
+              <p>
+                {pendingRequirements.locations?.length ||
+                pendingRequirements.location
+                  ? `Inferred areas: ${(pendingRequirements.locations?.length ? pendingRequirements.locations : [pendingRequirements.location]).join(", ")}`
+                  : "No specific area was inferred yet."}
+              </p>
+              <label htmlFor="areas">Add a geographic preference</label>
+              <input
+                id="areas"
+                value={areaInput}
+                onChange={(event) => setAreaInput(event.target.value)}
+                placeholder="Somewhere near Williamsburg, but not too far from Manhattan"
+              />
+              <div className="geography-actions">
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={interpretGeography}
+                  disabled={!areaInput.trim() || Boolean(loadingMessage)}
+                >
+                  Interpret preference
+                </button>
+                <button
+                  type="button"
+                  onClick={() => confirmGeography("location_based")}
+                  disabled={
+                    !(
+                      pendingRequirements.locations?.length ||
+                      pendingRequirements.location
+                    ) || Boolean(loadingMessage)
+                  }
+                >
+                  Search inferred areas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => confirmGeography("flexible")}
+                  disabled={Boolean(loadingMessage)}
+                >
+                  Be flexible
+                </button>
+              </div>
+            </section>
+          )}
           {isDevMode && (
             <section className="card dev-tools">
               <h2>Developer tools</h2>
@@ -305,6 +402,31 @@ function App() {
               {session.strategies.length} strategies · {session.segments.length}{" "}
               segments · {session.drafts.length} drafts
             </p>
+            {session.segments.map((segment) => (
+              <div className="candidate-group" key={segment.id}>
+                <h3>{segment.category}</h3>
+                {Object.entries(
+                  groupCandidatesByArea(segment.candidateSet.candidates),
+                ).map(([area, candidates]) => (
+                  <div className="area-group" key={area}>
+                    <h4>{area}</h4>
+                    {candidates.map((candidate) => (
+                      <p className="candidate" key={candidate.id}>
+                        <strong>{candidate.place.name}</strong> ·{" "}
+                        {candidate.place.address}
+                        {candidate.sourceUrl && (
+                          <>
+                            {" "}
+                            ·{" "}
+                            <a href={candidate.sourceUrl}>{candidate.source}</a>
+                          </>
+                        )}
+                      </p>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ))}
             <pre>{JSON.stringify(session.events, null, 2)}</pre>
           </section>
         </>

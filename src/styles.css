@@ -113,6 +113,28 @@ textarea {
   border: 1px solid #d6d8e1;
   border-radius: 8px;
 }
+.geography-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+.geography-card h2,
+.geography-card p {
+  margin: 0;
+}
+.geography-card p {
+  color: #656a78;
+  font-size: 13px;
+}
+.geography-card input {
+  padding: 10px 12px;
+  border: 1px solid #d6d8e1;
+  border-radius: 8px;
+}
+.geography-actions {
+  display: flex;
+  gap: 8px;
+}
 button {
   padding: 10px 14px;
   color: #fff;
@@ -217,6 +239,24 @@ button:disabled {
   color: #727786;
   font-size: 11px;
   font-weight: 400;
+}
+.candidate-group {
+  margin-top: 18px;
+}
+.candidate-group h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  text-transform: capitalize;
+}
+.area-group h4 {
+  margin: 12px 0 4px;
+  color: #555a68;
+  font-size: 12px;
+}
+.candidate {
+  margin: 6px 0;
+  color: #656a78;
+  font-size: 13px;
 }
 .dev-tools {
   display: grid;
