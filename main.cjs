@@ -1,23 +1,59 @@
 const path = require('node:path');
-const fs = require('node:fs');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
-const { app, BrowserWindow, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const OpenAI = require('openai').default ?? require('openai');
 const { PlanningWorkflow } = require('./build/domain/planning-workflow.js');
 const { extractTripRequirements } = require('./build/domain/intent-extractor.js');
 
+const execFileAsync = promisify(execFile);
+const lmsPath = process.env.LMS_PATH ?? '/Users/matthias/.lmstudio/bin/lms';
+const preferredModelKey = process.env.LM_STUDIO_MODEL ?? 'lmstudio-community/Qwen3.5-2B-MLX-4bit';
+const lmStudioBaseUrl = 'http://localhost:1235/v1';
+let activeModelKey = preferredModelKey;
 let database;
+let localModelStatus = { state: 'checking', message: 'Checking local model…' };
 const planningSessions = new Map();
 
-function apiKeyPath() {
-  return path.join(app.getPath('userData'), 'openai-api-key');
+function setLocalModelStatus(state, message) {
+  localModelStatus = { state, message };
+  BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('llm:status', localModelStatus));
 }
 
-function readApiKey() {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is unavailable on this device');
-  const filePath = apiKeyPath();
-  if (!fs.existsSync(filePath)) return null;
-  return safeStorage.decryptString(fs.readFileSync(filePath));
+async function loadLocalModel() {
+  setLocalModelStatus('checking', 'Checking whether the local model is already loaded…');
+  try {
+    const response = await fetch(`${lmStudioBaseUrl}/models`);
+    if (response.ok) {
+      const models = (await response.json()).data ?? [];
+      const loadedModel = models.find(({ id }) => id && !/embed/i.test(id))?.id;
+      if (loadedModel) {
+        activeModelKey = loadedModel;
+        setLocalModelStatus('ready', `Using loaded model ${loadedModel}.`);
+        return;
+      }
+    }
+  } catch (error) {
+    console.warn(`Could not inspect loaded LM Studio models: ${error.message}`);
+  }
+
+  setLocalModelStatus('loading', `Loading ${preferredModelKey} into memory…`);
+  try {
+    await execFileAsync(lmsPath, ['load', preferredModelKey], { timeout: 120000 });
+    const response = await fetch(`${lmStudioBaseUrl}/models`);
+    if (response.ok) {
+      const models = (await response.json()).data ?? [];
+      activeModelKey = models.find(({ id }) => id)?.id ?? preferredModelKey;
+    } else {
+      activeModelKey = preferredModelKey;
+    }
+    console.log(`Loaded local model ${activeModelKey}`);
+    setLocalModelStatus('ready', `Using loaded model ${activeModelKey}.`);
+  } catch (error) {
+    console.warn(`Could not load local model ${preferredModelKey}: ${error.message}`);
+    setLocalModelStatus('error', `Could not load the local model: ${error.message}`);
+  }
 }
 
 function initializeDatabase() {
@@ -58,18 +94,8 @@ function initializeDatabase() {
   ipcMain.handle('projects:delete', (_event, id) => {
     database.prepare('DELETE FROM projects WHERE id = ?').run(id);
   });
-  ipcMain.handle('llm:has-key', () => Boolean(readApiKey()));
-  ipcMain.handle('llm:set-key', (_event, apiKey) => {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is unavailable on this device');
-    if (!apiKey?.trim()) throw new Error('An OpenAI API key is required');
-    fs.writeFileSync(apiKeyPath(), safeStorage.encryptString(apiKey.trim()), { mode: 0o600 });
-    return true;
-  });
-  ipcMain.handle('llm:clear-key', () => {
-    const filePath = apiKeyPath();
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-  });
-
+  ipcMain.handle('app:is-dev-mode', () => !app.isPackaged);
+  ipcMain.handle('llm:status', () => localModelStatus);
   const savePlanningSession = (snapshot) => {
     database.prepare(`
       INSERT INTO planning_sessions (id, project_id, prompt, state, snapshot_json)
@@ -96,6 +122,12 @@ function initializeDatabase() {
     FROM planning_sessions
     ORDER BY updated_at DESC
   `).all());
+  ipcMain.handle('planning:delete-all', () => {
+    if (app.isPackaged) throw new Error('Deleting all sessions is only available in development mode');
+    const result = database.prepare('DELETE FROM planning_sessions').run();
+    planningSessions.clear();
+    return result.changes;
+  });
 
   ipcMain.handle('planning:start', (_event, { projectId, prompt }) => {
     const workflow = PlanningWorkflow.start({ projectId, prompt });
@@ -108,9 +140,7 @@ function initializeDatabase() {
   ipcMain.handle('planning:extract-intent', async (_event, sessionId) => {
     const workflow = planningSessions.get(sessionId) ?? loadPlanningSession(sessionId);
     if (!workflow) throw new Error('Unknown planning session');
-    const apiKey = readApiKey();
-    if (!apiKey) throw new Error('Add an OpenAI API key before extracting intent');
-    const requirements = await extractTripRequirements(new OpenAI({ apiKey }), workflow.session.prompt);
+    const requirements = await extractTripRequirements(new OpenAI({ apiKey: 'lm-studio', baseURL: lmStudioBaseUrl }), workflow.session.prompt, activeModelKey);
     const snapshot = workflow.recordIntent(requirements);
     savePlanningSession(snapshot);
     return requirements;
@@ -151,6 +181,7 @@ function createWindow() {
 app.whenReady().then(() => {
   initializeDatabase();
   createWindow();
+  void loadLocalModel();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

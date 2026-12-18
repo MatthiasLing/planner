@@ -16,55 +16,79 @@ function App() {
   const [prompt, setPrompt] = useState('Plan a coffee date and activity in NYC');
   const [session, setSession] = useState(null);
   const [savedSessions, setSavedSessions] = useState([]);
-  const [hasApiKey, setHasApiKey] = useState(false);
-  const [apiKey, setApiKey] = useState('');
   const [error, setError] = useState('');
+  const [loadingMessage, setLoadingMessage] = useState('');
+  const [isDevMode, setIsDevMode] = useState(false);
+  const [modelStatus, setModelStatus] = useState({ state: 'checking', message: 'Checking local model…' });
 
   async function refreshSessions() {
     setSavedSessions(await window.planner.planning.list());
   }
 
   useEffect(() => {
-    Promise.all([refreshSessions(), window.planner.llm.hasKey().then(setHasApiKey)]).catch((nextError) => setError(nextError.message));
+    setLoadingMessage('Loading saved sessions…');
+    Promise.all([refreshSessions(), window.planner.app.isDevMode().then(setIsDevMode)])
+      .catch((nextError) => setError(nextError.message))
+      .finally(() => setLoadingMessage(''));
   }, []);
 
-  async function saveApiKey() {
+  useEffect(() => {
+    let unsubscribe;
+    window.planner.llm.getStatus().then(setModelStatus).catch((nextError) => setError(nextError.message));
+    unsubscribe = window.planner.llm.onStatus(setModelStatus);
+    return () => unsubscribe();
+  }, []);
+
+  async function deleteAllSessions() {
+    if (!window.confirm('Delete all saved planning sessions? This cannot be undone.')) return;
     try {
       setError('');
-      await window.planner.llm.setKey(apiKey);
-      setApiKey('');
-      setHasApiKey(true);
+      setLoadingMessage('Deleting saved sessions…');
+      await window.planner.planning.deleteAll();
+      setSession(null);
+      await refreshSessions();
     } catch (nextError) {
       setError(nextError.message);
+    } finally {
+      setLoadingMessage('');
     }
   }
 
   async function startPlanning() {
     try {
       setError('');
+      setLoadingMessage('Creating planning session…');
       setSession(await window.planner.planning.start(null, prompt));
       await refreshSessions();
     } catch (nextError) {
       setError(nextError.message);
+    } finally {
+      setLoadingMessage('');
     }
   }
 
   async function openSession(sessionId) {
     try {
       setError('');
+      setLoadingMessage('Opening saved session…');
       setSession(await window.planner.planning.get(sessionId));
     } catch (nextError) {
       setError(nextError.message);
+    } finally {
+      setLoadingMessage('');
     }
   }
 
   async function advance(action, payload) {
     try {
       setError('');
+      setLoadingMessage('Saving workflow step…');
       setSession(await window.planner.planning.advance(session.id, action, payload));
       await refreshSessions();
     } catch (nextError) {
       setError(nextError.message);
+    } finally {
+      setLoadingMessage('');
     }
   }
 
@@ -73,7 +97,10 @@ function App() {
       const step = steps.find(([state]) => state === session.state);
       if (!step) return;
       if (session.state === 'clarifying') {
+        setError('');
+        setLoadingMessage('Extracting requirements with the local model…');
         const requirements = await window.planner.planning.extractIntent(session.id);
+        setLoadingMessage('Confirming requirements…');
         return advance('confirmRequirements', requirements);
       }
       if (session.state === 'drafts_ready') {
@@ -92,28 +119,35 @@ function App() {
       return advance(actions[session.state]);
     } catch (nextError) {
       setError(nextError.message);
+    } finally {
+      setLoadingMessage('');
     }
   }
 
   const nextStep = session && steps.find(([state]) => state === session.state);
+  const modelReady = modelStatus.state === 'ready';
+  const workflowReady = !loadingMessage && (!session || session.state !== 'clarifying' || modelReady);
 
   return (
     <main className="workflow-shell">
       <header><p className="eyebrow">Phase 2 prototype</p><h1>{session ? session.prompt : 'Planner workflow'}</h1><p>{session ? 'Continue where you left off.' : 'Advance a mocked itinerary through each planning stage.'}</p></header>
+      {modelStatus.state !== 'ready' && <div className={`notice ${modelStatus.state === 'error' ? 'error' : 'loading'}`} role={modelStatus.state === 'error' ? 'alert' : 'status'}><span className="spinner" aria-hidden="true" />{modelStatus.message}</div>}
+      {loadingMessage && <div className="notice loading" role="status"><span className="spinner" aria-hidden="true" />{loadingMessage}</div>}
+      {error && <div className="notice error" role="alert">{error}</div>}
       {!session ? (
         <>
-          <section className="card start-card"><label htmlFor="prompt">Planning prompt</label><textarea id="prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} /><button type="button" onClick={startPlanning}>Start planning</button></section>
-          <section className="card key-card"><h2>OpenAI connection</h2>{hasApiKey ? <><p>Your API key is stored securely on this device.</p><button className="secondary" type="button" onClick={async () => { await window.planner.llm.clearKey(); setHasApiKey(false); }}>Remove key</button></> : <><label htmlFor="api-key">API key</label><input id="api-key" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-..." /><button type="button" onClick={saveApiKey}>Save securely</button></>}</section>
-          {savedSessions.length > 0 && <section className="card saved-sessions"><h2>Saved sessions</h2><p>Sessions are saved automatically after each step.</p>{savedSessions.map((savedSession) => <button className="saved-session" type="button" key={savedSession.id} onClick={() => openSession(savedSession.id)}><span>{savedSession.prompt}</span><small>{savedSession.state} · updated {new Date(savedSession.updatedAt).toLocaleString()}</small></button>)}</section>}
+          <section className="card start-card"><label htmlFor="prompt">Planning prompt</label><textarea id="prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={Boolean(loadingMessage)} /><button type="button" onClick={startPlanning} disabled={Boolean(loadingMessage)}>Start planning</button></section>
+          <section className="card key-card"><h2>Local model</h2><p>Intent extraction uses lmstudio-community/Qwen3.5-2B-MLX-4bit through LM Studio at http://localhost:1235/v1/chat/completions.</p></section>
+          {savedSessions.length > 0 && <section className="card saved-sessions"><h2>Saved sessions</h2><p>Sessions are saved automatically after each step.</p>{savedSessions.map((savedSession) => <button className="saved-session" type="button" key={savedSession.id} onClick={() => openSession(savedSession.id)} disabled={Boolean(loadingMessage)}><span>{savedSession.prompt}</span><small>{savedSession.state} · updated {new Date(savedSession.updatedAt).toLocaleString()}</small></button>)}</section>}
+          {isDevMode && <section className="card dev-tools"><h2>Developer tools</h2><p>Use this to reset local planning data while developing.</p><button className="danger" type="button" onClick={deleteAllSessions} disabled={Boolean(loadingMessage)}>Delete all saved sessions</button></section>}
         </>
       ) : (
         <>
-          <section className="card status-card"><div><span className="eyebrow">Current state</span><strong>{session.state}</strong><small className="save-status">Saved automatically</small></div><div className="status-actions"><button className="secondary" type="button" onClick={() => setSession(null)}>All sessions</button><button type="button" onClick={runStep} disabled={!nextStep}>{nextStep?.[1] ?? 'Complete'}</button></div></section>
+          <section className="card status-card"><div><span className="eyebrow">Current state</span><strong>{session.state}</strong><small className="save-status">Saved automatically</small></div><div className="status-actions"><button className="secondary" type="button" onClick={() => setSession(null)} disabled={Boolean(loadingMessage)}>All sessions</button><button type="button" onClick={runStep} disabled={!nextStep || !workflowReady}>{loadingMessage ? 'Working…' : !modelReady && session.state === 'clarifying' ? 'Waiting for model…' : nextStep?.[1] ?? 'Complete'}</button></div></section>
           <section className="steps">{steps.map(([state, label]) => <div className={`step ${state === session.state ? 'current' : ''} ${steps.findIndex(([item]) => item === session.state) > steps.findIndex(([item]) => item === state) ? 'complete' : ''}`} key={state}><span>{steps.findIndex(([item]) => item === state) + 1}</span><label>{state === 'clarifying' ? 'Extract and confirm requirements' : label}</label></div>)}</section>
           <section className="card summary"><h2>Session summary</h2><p>{session.strategies.length} strategies · {session.segments.length} segments · {session.drafts.length} drafts</p><pre>{JSON.stringify(session.events, null, 2)}</pre></section>
         </>
       )}
-      {error && <p className="error">{error}</p>}
     </main>
   );
 }

@@ -29,8 +29,13 @@ const tripRequirementsFormat = {
 
 const instructions = `Extract trip-planning requirements from the user's prompt. Do not recommend places or invent facts. Preserve ambiguity in unknowns. Put explicit non-negotiable constraints in hardConstraints and preferences in softPreferences. Use null or empty arrays when the prompt does not provide a value.`;
 
-export async function extractTripRequirements(client: OpenAI, prompt: string): Promise<TripRequirements> {
-  const response = await client.responses.create({ model: 'gpt-6.3-astra', instructions, input: prompt, text: { format: tripRequirementsFormat } });
-  if (!response.output_text) throw new Error('The model did not return structured trip requirements');
-  return JSON.parse(response.output_text) as TripRequirements;
+export async function extractTripRequirements(client: OpenAI, prompt: string, model = process.env.LM_STUDIO_MODEL ?? 'lmstudio-community/Qwen3.5-2B-MLX-4bit'): Promise<TripRequirements> {
+  const response = await client.chat.completions.create({
+    model,
+    messages: [{ role: 'system', content: instructions }, { role: 'user', content: prompt }],
+    response_format: { type: 'json_schema', json_schema: tripRequirementsFormat },
+  });
+  const content = response.choices[0]?.message.content;
+  if (!content) throw new Error('The model did not return structured trip requirements');
+  return JSON.parse(content) as TripRequirements;
 }
