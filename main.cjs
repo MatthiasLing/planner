@@ -1,10 +1,24 @@
 const path = require('node:path');
+const fs = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage } = require('electron');
+const OpenAI = require('openai').default ?? require('openai');
 const { PlanningWorkflow } = require('./build/domain/planning-workflow.js');
+const { extractTripRequirements } = require('./build/domain/intent-extractor.js');
 
 let database;
 const planningSessions = new Map();
+
+function apiKeyPath() {
+  return path.join(app.getPath('userData'), 'openai-api-key');
+}
+
+function readApiKey() {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is unavailable on this device');
+  const filePath = apiKeyPath();
+  if (!fs.existsSync(filePath)) return null;
+  return safeStorage.decryptString(fs.readFileSync(filePath));
+}
 
 function initializeDatabase() {
   database = new DatabaseSync(path.join(app.getPath('userData'), 'planner.sqlite'));
@@ -44,6 +58,17 @@ function initializeDatabase() {
   ipcMain.handle('projects:delete', (_event, id) => {
     database.prepare('DELETE FROM projects WHERE id = ?').run(id);
   });
+  ipcMain.handle('llm:has-key', () => Boolean(readApiKey()));
+  ipcMain.handle('llm:set-key', (_event, apiKey) => {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is unavailable on this device');
+    if (!apiKey?.trim()) throw new Error('An OpenAI API key is required');
+    fs.writeFileSync(apiKeyPath(), safeStorage.encryptString(apiKey.trim()), { mode: 0o600 });
+    return true;
+  });
+  ipcMain.handle('llm:clear-key', () => {
+    const filePath = apiKeyPath();
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  });
 
   const savePlanningSession = (snapshot) => {
     database.prepare(`
@@ -80,6 +105,16 @@ function initializeDatabase() {
     return snapshot;
   });
   ipcMain.handle('planning:get', (_event, sessionId) => (planningSessions.get(sessionId) ?? loadPlanningSession(sessionId))?.snapshot() ?? null);
+  ipcMain.handle('planning:extract-intent', async (_event, sessionId) => {
+    const workflow = planningSessions.get(sessionId) ?? loadPlanningSession(sessionId);
+    if (!workflow) throw new Error('Unknown planning session');
+    const apiKey = readApiKey();
+    if (!apiKey) throw new Error('Add an OpenAI API key before extracting intent');
+    const requirements = await extractTripRequirements(new OpenAI({ apiKey }), workflow.session.prompt);
+    const snapshot = workflow.recordIntent(requirements);
+    savePlanningSession(snapshot);
+    return requirements;
+  });
   ipcMain.handle('planning:advance', (_event, { sessionId, action, payload }) => {
     const workflow = planningSessions.get(sessionId) ?? loadPlanningSession(sessionId);
     if (!workflow) throw new Error('Unknown planning session');

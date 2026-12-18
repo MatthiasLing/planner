@@ -13,5 +13,11 @@ contextBridge.exposeInMainWorld('planner', {
     start: (projectId, prompt) => ipcRenderer.invoke('planning:start', { projectId, prompt }),
     advance: (sessionId, action, payload) => ipcRenderer.invoke('planning:advance', { sessionId, action, payload }),
     get: (sessionId) => ipcRenderer.invoke('planning:get', sessionId),
+    extractIntent: (sessionId) => ipcRenderer.invoke('planning:extract-intent', sessionId),
+  },
+  llm: {
+    hasKey: () => ipcRenderer.invoke('llm:has-key'),
+    setKey: (apiKey) => ipcRenderer.invoke('llm:set-key', apiKey),
+    clearKey: () => ipcRenderer.invoke('llm:clear-key'),
   },
 });

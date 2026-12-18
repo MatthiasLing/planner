@@ -12,13 +12,14 @@
     "dev": "vite"
   },
   "devDependencies": {
+    "@types/node": "^22.10.2",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^39.2.7",
-    "vite": "^8.4.4",
     "typescript": "^5.7.2",
-    "@types/node": "^22.10.2"
+    "vite": "^8.4.4"
   },
   "dependencies": {
+    "openai": "^7.77.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

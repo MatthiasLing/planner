@@ -4,6 +4,8 @@ export interface TripRequirements {
   date: string | null;
   time: string | null;
   location: string | null;
+  locations: string[];
+  anchors: string[];
   activities: string[];
   budget: unknown;
   foodPreferences: string[];
@@ -25,6 +27,7 @@ export interface Preference { id: string; key: string; value: unknown; source: s
 
 export interface BaseEvent { id: string; createdAt: string; }
 export type PlanningEvent =
+  | (BaseEvent & { type: 'intent_extracted'; requirements: TripRequirements })
   | (BaseEvent & { type: 'requirements_confirmed'; requirements: TripRequirements })
   | (BaseEvent & { type: 'strategies_generated'; strategyIds: string[] })
   | (BaseEvent & { type: 'candidates_retrieved'; segmentIds: string[] })
@@ -48,7 +51,7 @@ export interface PlanningSession {
 export type PlanningState = 'clarifying' | 'requirements_confirmed' | 'strategies_generated' | 'candidates_ready' | 'drafts_ready' | 'selection_pending' | 'validated' | 'finalized';
 
 export function createTripRequirements(input: Partial<TripRequirements> = {}): TripRequirements {
-  return { date: null, time: null, location: null, activities: [], budget: null, foodPreferences: [], accessibility: [], transitPreferences: [], hardConstraints: [], softPreferences: [], unknowns: [], ...input };
+  return { date: null, time: null, location: null, locations: [], anchors: [], activities: [], budget: null, foodPreferences: [], accessibility: [], transitPreferences: [], hardConstraints: [], softPreferences: [], unknowns: [], ...input };
 }
 
 export function createPlanningSession({ projectId, prompt }: { projectId: number | null; prompt: string }): PlanningSession {
@@ -65,6 +68,7 @@ export function createDraftItinerary(input: Omit<DraftItinerary, 'id'>): DraftIt
 export function createPreference(input: Omit<Preference, 'id'>): Preference { return { id: randomUUID(), ...input }; }
 
 export type PlanningEventInput =
+  | { type: 'intent_extracted'; requirements: TripRequirements }
   | { type: 'requirements_confirmed'; requirements: TripRequirements }
   | { type: 'strategies_generated'; strategyIds: string[] }
   | { type: 'candidates_retrieved'; segmentIds: string[] }

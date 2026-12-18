@@ -16,6 +16,8 @@ function App() {
   const [prompt, setPrompt] = useState('Plan a coffee date and activity in NYC');
   const [session, setSession] = useState(null);
   const [savedSessions, setSavedSessions] = useState([]);
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [apiKey, setApiKey] = useState('');
   const [error, setError] = useState('');
 
   async function refreshSessions() {
@@ -23,8 +25,19 @@ function App() {
   }
 
   useEffect(() => {
-    refreshSessions().catch((nextError) => setError(nextError.message));
+    Promise.all([refreshSessions(), window.planner.llm.hasKey().then(setHasApiKey)]).catch((nextError) => setError(nextError.message));
   }, []);
+
+  async function saveApiKey() {
+    try {
+      setError('');
+      await window.planner.llm.setKey(apiKey);
+      setApiKey('');
+      setHasApiKey(true);
+    } catch (nextError) {
+      setError(nextError.message);
+    }
+  }
 
   async function startPlanning() {
     try {
@@ -56,23 +69,30 @@ function App() {
   }
 
   async function runStep() {
-    const step = steps.find(([state]) => state === session.state);
-    if (!step) return;
-    if (session.state === 'clarifying') return advance('confirmRequirements', step[2]);
-    if (session.state === 'drafts_ready') {
-      for (const segment of session.segments) {
-        await advance('selectCandidate', [segment.id, segment.candidateSet.candidates[0].id]);
+    try {
+      const step = steps.find(([state]) => state === session.state);
+      if (!step) return;
+      if (session.state === 'clarifying') {
+        const requirements = await window.planner.planning.extractIntent(session.id);
+        return advance('confirmRequirements', requirements);
       }
-      return;
+      if (session.state === 'drafts_ready') {
+        for (const segment of session.segments) {
+          await advance('selectCandidate', [segment.id, segment.candidateSet.candidates[0].id]);
+        }
+        return;
+      }
+      const actions = {
+        requirements_confirmed: 'generateStrategies',
+        strategies_generated: 'retrieveCandidates',
+        candidates_ready: 'generateDrafts',
+        selection_pending: 'validate',
+        validated: 'finalize',
+      };
+      return advance(actions[session.state]);
+    } catch (nextError) {
+      setError(nextError.message);
     }
-    const actions = {
-      requirements_confirmed: 'generateStrategies',
-      strategies_generated: 'retrieveCandidates',
-      candidates_ready: 'generateDrafts',
-      selection_pending: 'validate',
-      validated: 'finalize',
-    };
-    return advance(actions[session.state]);
   }
 
   const nextStep = session && steps.find(([state]) => state === session.state);
@@ -83,12 +103,13 @@ function App() {
       {!session ? (
         <>
           <section className="card start-card"><label htmlFor="prompt">Planning prompt</label><textarea id="prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} /><button type="button" onClick={startPlanning}>Start planning</button></section>
+          <section className="card key-card"><h2>OpenAI connection</h2>{hasApiKey ? <><p>Your API key is stored securely on this device.</p><button className="secondary" type="button" onClick={async () => { await window.planner.llm.clearKey(); setHasApiKey(false); }}>Remove key</button></> : <><label htmlFor="api-key">API key</label><input id="api-key" type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-..." /><button type="button" onClick={saveApiKey}>Save securely</button></>}</section>
           {savedSessions.length > 0 && <section className="card saved-sessions"><h2>Saved sessions</h2><p>Sessions are saved automatically after each step.</p>{savedSessions.map((savedSession) => <button className="saved-session" type="button" key={savedSession.id} onClick={() => openSession(savedSession.id)}><span>{savedSession.prompt}</span><small>{savedSession.state} · updated {new Date(savedSession.updatedAt).toLocaleString()}</small></button>)}</section>}
         </>
       ) : (
         <>
           <section className="card status-card"><div><span className="eyebrow">Current state</span><strong>{session.state}</strong><small className="save-status">Saved automatically</small></div><div className="status-actions"><button className="secondary" type="button" onClick={() => setSession(null)}>All sessions</button><button type="button" onClick={runStep} disabled={!nextStep}>{nextStep?.[1] ?? 'Complete'}</button></div></section>
-          <section className="steps">{steps.map(([state, label]) => <div className={`step ${state === session.state ? 'current' : ''} ${steps.findIndex(([item]) => item === session.state) > steps.findIndex(([item]) => item === state) ? 'complete' : ''}`} key={state}><span>{steps.findIndex(([item]) => item === state) + 1}</span><label>{label}</label></div>)}</section>
+          <section className="steps">{steps.map(([state, label]) => <div className={`step ${state === session.state ? 'current' : ''} ${steps.findIndex(([item]) => item === session.state) > steps.findIndex(([item]) => item === state) ? 'complete' : ''}`} key={state}><span>{steps.findIndex(([item]) => item === state) + 1}</span><label>{state === 'clarifying' ? 'Extract and confirm requirements' : label}</label></div>)}</section>
           <section className="card summary"><h2>Session summary</h2><p>{session.strategies.length} strategies · {session.segments.length} segments · {session.drafts.length} drafts</p><pre>{JSON.stringify(session.events, null, 2)}</pre></section>
         </>
       )}
