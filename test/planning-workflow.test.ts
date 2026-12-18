@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createTripRequirements } from '../domain/model';
 import { PlanningWorkflow, runMockPlanningFlow } from '../domain/planning-workflow';
 
 test('runs a complete planning flow with mocked providers', () => {
@@ -18,6 +19,15 @@ test('resumes a workflow from a serialized snapshot', () => {
   const resumed = PlanningWorkflow.resume(structuredClone(workflow.snapshot()));
   resumed.retrieveCandidates();
   assert.equal(resumed.snapshot().state, 'candidates_ready');
+});
+
+test('records extracted requirements before confirmation', () => {
+  const workflow = PlanningWorkflow.start({ projectId: 1, prompt: 'Find coffee in NYC' });
+  const requirements = createTripRequirements({ activities: ['coffee'] });
+  workflow.recordIntent(requirements);
+  const [event] = workflow.snapshot().events;
+  assert.equal(event.type, 'intent_extracted');
+  if (event.type === 'intent_extracted') assert.deepEqual(event.requirements, requirements);
 });
 
 test('rejects invalid state transitions and selections', () => {
