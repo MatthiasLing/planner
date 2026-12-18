@@ -1,4 +1,4 @@
-import transitData from "../sample-transit.json";
+import transitData from "../data/transit-network.json";
 import { RoutePoint, RoutesProvider } from "./mock-providers";
 import { createTransitLeg, TransitLeg } from "./model";
 
@@ -11,11 +11,21 @@ export interface TransitStation {
 }
 
 export interface TransitNetwork {
+  source?: string;
+  feedVersion?: string | null;
+  feedStartDate?: string | null;
+  feedEndDate?: string | null;
+  generatedAt?: string;
   stations: TransitStation[];
   connections: [string, string][];
 }
 
 const defaultNetwork: TransitNetwork = {
+  source: transitData.source,
+  feedVersion: transitData.feedVersion,
+  feedStartDate: transitData.feedStartDate,
+  feedEndDate: transitData.feedEndDate,
+  generatedAt: transitData.generatedAt,
   stations: transitData.stations,
   connections: transitData.connections.map(
     ([from, to]) => [from, to] as [string, string],
