@@ -143,10 +143,12 @@ function App() {
       }
       if (session.state === "drafts_ready") {
         for (const segment of session.segments) {
-          await advance("selectCandidate", [
-            segment.id,
-            segment.candidateSet.candidates[0].id,
-          ]);
+          const firstCandidate = segment.candidateSet.candidates[0];
+          if (!firstCandidate) {
+            setError(`No candidates found for ${segment.category}.`);
+            return;
+          }
+          await advance("selectCandidate", [segment.id, firstCandidate.id]);
         }
         return;
       }
