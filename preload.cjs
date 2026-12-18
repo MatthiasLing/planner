@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('planner', {
     delete: (id) => ipcRenderer.invoke('projects:delete', id),
   },
   planning: {
+    list: () => ipcRenderer.invoke('planning:list'),
     start: (projectId, prompt) => ipcRenderer.invoke('planning:start', { projectId, prompt }),
     advance: (sessionId, action, payload) => ipcRenderer.invoke('planning:advance', { sessionId, action, payload }),
     get: (sessionId) => ipcRenderer.invoke('planning:get', sessionId),
