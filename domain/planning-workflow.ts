@@ -167,16 +167,6 @@ export class PlanningWorkflow {
       );
     }
 
-    this.session.segments.forEach((segment) => {
-      const first = segment.candidateSet.candidates[0];
-      if (first) {
-        segment.transitLeg = this.routes.calculate({
-          from: { latitude: 40.7359, longitude: -73.9906 },
-          to: first.place.location ?? first.place.address,
-        });
-      }
-    });
-
     this.session.state = "candidates_ready";
     this.record({
       type: "candidates_retrieved",
@@ -215,11 +205,32 @@ export class PlanningWorkflow {
     }
 
     segment.selectedCandidateId = candidate.id;
+    this.session.segments.forEach((current, index, segments) => {
+      const selected = current.candidateSet.candidates.find(
+        ({ id }) => id === current.selectedCandidateId,
+      );
+      const previous = segments[index - 1];
+      const origin = previous?.candidateSet.candidates.find(
+        ({ id }) => id === previous.selectedCandidateId,
+      );
+      current.transitLeg =
+        origin && selected
+          ? this.routes.calculate({
+              from: origin.place.location ?? origin.place.address,
+              to: selected.place.location ?? selected.place.address,
+            })
+          : null;
+    });
     this.session.drafts.forEach((draft) => {
-      const draftSegment = draft.segments.find(({ id }) => id === segmentId);
-      if (draftSegment) {
-        draftSegment.selectedCandidateId = candidate.id;
-      }
+      draft.segments.forEach((draftSegment) => {
+        const current = this.session.segments.find(
+          ({ id }) => id === draftSegment.id,
+        );
+        if (current) {
+          draftSegment.selectedCandidateId = current.selectedCandidateId;
+          draftSegment.transitLeg = current.transitLeg;
+        }
+      });
     });
     this.session.state = "selection_pending";
     this.record({ type: "candidate_selected", segmentId, candidateId });
@@ -235,6 +246,15 @@ export class PlanningWorkflow {
     if (missing.length) {
       throw new Error(
         `Cannot validate; segments need selections: ${missing.join(", ")}`,
+      );
+    }
+
+    const infeasible = this.session.segments.filter(
+      ({ transitLeg }) => transitLeg && !transitLeg.feasible,
+    );
+    if (infeasible.length) {
+      throw new Error(
+        "Cannot validate; selected venues are not connected by transit",
       );
     }
 
