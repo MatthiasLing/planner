@@ -7,25 +7,14 @@ export interface TransitStation {
   name: string;
   latitude: number;
   longitude: number;
-  lines: string[];
 }
 
 export interface TransitNetwork {
-  source?: string;
-  feedVersion?: string | null;
-  feedStartDate?: string | null;
-  feedEndDate?: string | null;
-  generatedAt?: string;
   stations: TransitStation[];
   connections: [string, string][];
 }
 
 const defaultNetwork: TransitNetwork = {
-  source: transitData.source,
-  feedVersion: transitData.feedVersion,
-  feedStartDate: transitData.feedStartDate,
-  feedEndDate: transitData.feedEndDate,
-  generatedAt: transitData.generatedAt,
   stations: transitData.stations,
   connections: transitData.connections.map(
     ([from, to]) => [from, to] as [string, string],
