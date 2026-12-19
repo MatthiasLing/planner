@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { TripRequirements } from "./model";
+import { intentExtractionInstructions } from "./prompts/intent-extraction";
 
 const tripRequirementsFormat = {
   type: "json_schema",
@@ -9,9 +10,19 @@ const tripRequirementsFormat = {
     type: "object",
     additionalProperties: false,
     properties: {
+      geographyMode: {
+        type: "string",
+        enum: ["location_based", "flexible"],
+        description:
+          "Use location_based when the prompt names or implies a geographic area; use flexible only when it provides no geographic preference.",
+      },
       date: { type: ["string", "null"] },
       time: { type: ["string", "null"] },
-      location: { type: ["string", "null"] },
+      location: {
+        type: ["string", "null"],
+        description:
+          "The city or metro area for the plan. Planner is NYC-only, so resolve ambiguous neighborhood names such as Williamsburg within New York City.",
+      },
       locations: { type: "array", items: { type: "string" } },
       anchors: { type: "array", items: { type: "string" } },
       activities: { type: "array", items: { type: "string" } },
@@ -24,6 +35,7 @@ const tripRequirementsFormat = {
       unknowns: { type: "array", items: { type: "string" } },
     },
     required: [
+      "geographyMode",
       "date",
       "time",
       "location",
@@ -41,8 +53,6 @@ const tripRequirementsFormat = {
   },
 } as const;
 
-const instructions = `Extract trip-planning requirements from the user's prompt. Do not recommend places or invent facts. Preserve ambiguity in unknowns. Put explicit non-negotiable constraints in hardConstraints and preferences in softPreferences. Use null or empty arrays when the prompt does not provide a value. Preserve every explicitly named neighborhood, borough, landmark, station, hotel, or other geographic area as a separate item in locations or anchors; never collapse a list such as "Williamsburg or DUMBO" to one area.`;
-
 export async function extractTripRequirements(
   client: OpenAI,
   prompt: string,
@@ -52,7 +62,7 @@ export async function extractTripRequirements(
   const response = await client.chat.completions.create({
     model,
     messages: [
-      { role: "system", content: instructions },
+      { role: "system", content: intentExtractionInstructions },
       { role: "user", content: prompt },
     ],
     response_format: {
