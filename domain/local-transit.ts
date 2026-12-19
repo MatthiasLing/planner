@@ -32,6 +32,29 @@ const defaultNetwork: TransitNetwork = {
   ),
 };
 
+interface TransitGraphCache {
+  graph: Map<string, string[]>;
+  paths: Map<string, string[] | null>;
+}
+
+const graphCache = new WeakMap<TransitNetwork, TransitGraphCache>();
+
+function getTransitGraph(network: TransitNetwork): TransitGraphCache {
+  const cached = graphCache.get(network);
+  if (cached) return cached;
+
+  const graph = new Map<string, string[]>();
+  network.stations.forEach(({ id }) => graph.set(id, []));
+  network.connections.forEach(([from, to]) => {
+    graph.get(from)?.push(to);
+    graph.get(to)?.push(from);
+  });
+
+  const result = { graph, paths: new Map<string, string[] | null>() };
+  graphCache.set(network, result);
+  return result;
+}
+
 function distanceMeters(
   left: { latitude: number; longitude: number },
   right: { latitude: number; longitude: number },
@@ -64,12 +87,12 @@ export function findStationPath(
   toStationId: string,
   network: TransitNetwork = defaultNetwork,
 ): string[] | null {
-  const graph = new Map<string, string[]>();
-  network.stations.forEach(({ id }) => graph.set(id, []));
-  network.connections.forEach(([from, to]) => {
-    graph.get(from)?.push(to);
-    graph.get(to)?.push(from);
-  });
+  const cache = getTransitGraph(network);
+  const cacheKey = `${fromStationId}\u0000${toStationId}`;
+  if (cache.paths.has(cacheKey)) {
+    const path = cache.paths.get(cacheKey);
+    return path ? [...path] : null;
+  }
 
   const queue = [fromStationId];
   const previous = new Map<string, string | null>([[fromStationId, null]]);
@@ -83,15 +106,17 @@ export function findStationPath(
         path.unshift(station);
         station = previous.get(station) ?? null;
       }
-      return path;
+      cache.paths.set(cacheKey, path);
+      return [...path];
     }
-    graph.get(current)?.forEach((neighbor) => {
+    cache.graph.get(current)?.forEach((neighbor) => {
       if (!previous.has(neighbor)) {
         previous.set(neighbor, current);
         queue.push(neighbor);
       }
     });
   }
+  cache.paths.set(cacheKey, null);
   return null;
 }
 
