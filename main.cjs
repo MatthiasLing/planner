@@ -8,6 +8,9 @@ const { PlanningWorkflow } = require("./build/domain/planning-workflow.js");
 const {
   extractTripRequirements,
 } = require("./build/domain/intent-extractor.js");
+const {
+  createGooglePlacesProvider,
+} = require("./build/domain/google-places.js");
 
 const execFileAsync = promisify(execFile);
 const lmsPath = process.env.LMS_PATH ?? "/Users/matthias/.lmstudio/bin/lms";
@@ -18,6 +21,9 @@ let activeModelKey = preferredModelKey;
 let database;
 let localModelStatus = { state: "checking", message: "Checking local model…" };
 const planningSessions = new Map();
+const placesProvider = process.env.GOOGLE_PLACES_API_KEY
+  ? createGooglePlacesProvider({ apiKey: process.env.GOOGLE_PLACES_API_KEY })
+  : undefined;
 
 function setLocalModelStatus(state, message) {
   localModelStatus = { state, message };
@@ -155,7 +161,9 @@ function initializeDatabase() {
       .prepare("SELECT snapshot_json FROM planning_sessions WHERE id = ?")
       .get(sessionId);
     if (!row) return null;
-    const workflow = PlanningWorkflow.resume(JSON.parse(row.snapshot_json));
+    const workflow = PlanningWorkflow.resume(JSON.parse(row.snapshot_json), {
+      places: placesProvider,
+    });
     planningSessions.set(sessionId, workflow);
     return workflow;
   };
@@ -182,7 +190,10 @@ function initializeDatabase() {
   });
 
   ipcMain.handle("planning:start", (_event, { projectId, prompt }) => {
-    const workflow = PlanningWorkflow.start({ projectId, prompt });
+    const workflow = new PlanningWorkflow(
+      PlanningWorkflow.start({ projectId, prompt }).session,
+      placesProvider,
+    );
     planningSessions.set(workflow.session.id, workflow);
     const snapshot = workflow.snapshot();
     savePlanningSession(snapshot);
@@ -210,7 +221,7 @@ function initializeDatabase() {
   });
   ipcMain.handle(
     "planning:advance",
-    (_event, { sessionId, action, payload }) => {
+    async (_event, { sessionId, action, payload }) => {
       const workflow =
         planningSessions.get(sessionId) ?? loadPlanningSession(sessionId);
       if (!workflow) throw new Error("Unknown planning session");
@@ -224,7 +235,7 @@ function initializeDatabase() {
         finalize: () => workflow.finalize(),
       };
       if (!actions[action]) throw new Error("Unknown planning action");
-      const snapshot = actions[action]();
+      const snapshot = await actions[action]();
       savePlanningSession(snapshot);
       return snapshot;
     },

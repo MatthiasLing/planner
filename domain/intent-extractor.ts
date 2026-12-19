@@ -41,7 +41,7 @@ const tripRequirementsFormat = {
   },
 } as const;
 
-const instructions = `Extract trip-planning requirements from the user's prompt. Do not recommend places or invent facts. Preserve ambiguity in unknowns. Put explicit non-negotiable constraints in hardConstraints and preferences in softPreferences. Use null or empty arrays when the prompt does not provide a value.`;
+const instructions = `Extract trip-planning requirements from the user's prompt. Do not recommend places or invent facts. Preserve ambiguity in unknowns. Put explicit non-negotiable constraints in hardConstraints and preferences in softPreferences. Use null or empty arrays when the prompt does not provide a value. Preserve every explicitly named neighborhood, borough, landmark, station, hotel, or other geographic area as a separate item in locations or anchors; never collapse a list such as "Williamsburg or DUMBO" to one area.`;
 
 export async function extractTripRequirements(
   client: OpenAI,

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 export interface TripRequirements {
+  geographyMode: "location_based" | "flexible";
   date: string | null;
   time: string | null;
   location: string | null;
@@ -24,6 +25,8 @@ export interface Strategy {
 }
 export interface PlaceIdentity {
   id: string;
+  providerId?: string;
+  location?: { latitude: number; longitude: number };
   name: string;
   category: string;
   area: string;
@@ -35,6 +38,7 @@ export interface Candidate {
   id: string;
   place: PlaceIdentity;
   source: string;
+  sourceUrl?: string;
 }
 export interface CandidateSet {
   id: string;
@@ -121,7 +125,8 @@ export type PlanningState =
 export function createTripRequirements(
   input: Partial<TripRequirements> = {},
 ): TripRequirements {
-  return {
+  const requirements = {
+    geographyMode: "flexible" as const,
     date: null,
     time: null,
     location: null,
@@ -136,6 +141,16 @@ export function createTripRequirements(
     softPreferences: [],
     unknowns: [],
     ...input,
+  };
+  return {
+    ...requirements,
+    geographyMode:
+      input.geographyMode ??
+      (requirements.location ||
+      requirements.locations.length ||
+      requirements.anchors.length
+        ? "location_based"
+        : "flexible"),
   };
 }
 

@@ -64,7 +64,10 @@ export class PlanningWorkflow {
     requirements: NonNullable<PlanningSession["requirements"]>,
   ): PlanningSession {
     this.requireState("clarifying");
-    this.record({ type: "intent_extracted", requirements });
+    this.record({
+      type: "intent_extracted",
+      requirements: createTripRequirements(requirements),
+    });
     return this.snapshot();
   }
 
@@ -108,11 +111,16 @@ export class PlanningWorkflow {
     return this.snapshot();
   }
 
-  retrieveCandidates(): PlanningSession {
+  async retrieveCandidates(): Promise<PlanningSession> {
     this.requireState("strategies_generated");
-    const categories = this.session.requirements?.activities.length
-      ? this.session.requirements.activities
+    const requirements = this.session.requirements ?? createTripRequirements();
+    const categories = requirements.activities.length
+      ? requirements.activities
       : ["coffee", "activity"];
+    const anchorCategory =
+      requirements.geographyMode === "flexible"
+        ? selectGeographicAnchor(categories)
+        : null;
 
     this.session.segments = categories.map((category, order) =>
       createSegment({
@@ -120,11 +128,44 @@ export class PlanningWorkflow {
         category,
         candidateSet: createCandidateSet({
           category,
-          targetCount: 2,
-          candidates: this.places.search({ category }).slice(0, 2),
+          targetCount: 5,
+          candidates: [],
         }),
       }),
     );
+    const retrievalOrder = [...this.session.segments].sort((left, right) => {
+      if (left.category === anchorCategory) return -1;
+      if (right.category === anchorCategory) return 1;
+      return left.order - right.order;
+    });
+    for (const segment of retrievalOrder) {
+      const areas =
+        requirements.geographyMode === "location_based"
+          ? requirements.locations.length
+            ? requirements.locations
+            : [requirements.location ?? ""]
+          : segment.category === anchorCategory
+            ? [""]
+            : [findAnchorArea(retrievalOrder, anchorCategory)];
+      const candidates = [];
+      for (const area of areas.filter(Boolean)) {
+        candidates.push(
+          ...(await this.places.search({
+            category: segment.category,
+            area,
+          })),
+        );
+      }
+      if (!candidates.length) {
+        candidates.push(
+          ...(await this.places.search({ category: segment.category })),
+        );
+      }
+      segment.candidateSet.candidates = takeGeographicallyDiverseCandidates(
+        deduplicateCandidates(candidates),
+        segment.candidateSet.targetCount,
+      );
+    }
 
     this.session.segments.forEach((segment) => {
       const first = segment.candidateSet.candidates[0];
@@ -214,10 +255,79 @@ export class PlanningWorkflow {
   }
 }
 
-export function runMockPlanningFlow(input: {
+const anchorKeywords = [
+  "trampoline",
+  "museum",
+  "concert",
+  "theater",
+  "bowling",
+  "show",
+  "event",
+];
+
+function selectGeographicAnchor(categories: string[]): string | null {
+  return categories.reduce((best, category) => {
+    if (!best) return category;
+    const score = anchorKeywords.some((keyword) =>
+      category.toLowerCase().includes(keyword),
+    );
+    return score ? category : best;
+  }, "");
+}
+
+function findAnchorArea(
+  segments: PlanningSession["segments"],
+  anchorCategory: string | null,
+): string {
+  return (
+    segments.find(({ category }) => category === anchorCategory)?.candidateSet
+      .candidates[0]?.place.area ?? ""
+  );
+}
+
+function deduplicateCandidates<
+  T extends { place: { providerId?: string; name: string; address: string } },
+>(candidates: T[]): T[] {
+  const seen = new Set<string>();
+  return candidates.filter((candidate) => {
+    const key =
+      candidate.place.providerId ??
+      `${candidate.place.name.toLowerCase()}|${candidate.place.address.toLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function takeGeographicallyDiverseCandidates<
+  T extends { place: { area: string } },
+>(candidates: T[], targetCount: number): T[] {
+  const byArea = new Map<string, T[]>();
+  candidates.forEach((candidate) => {
+    const areaCandidates = byArea.get(candidate.place.area) ?? [];
+    areaCandidates.push(candidate);
+    byArea.set(candidate.place.area, areaCandidates);
+  });
+
+  const result: T[] = [];
+  while (result.length < targetCount) {
+    let added = false;
+    for (const areaCandidates of byArea.values()) {
+      const candidate = areaCandidates.shift();
+      if (!candidate) continue;
+      result.push(candidate);
+      added = true;
+      if (result.length === targetCount) break;
+    }
+    if (!added) break;
+  }
+  return result;
+}
+
+export async function runMockPlanningFlow(input: {
   projectId: number | null;
   prompt: string;
-}): PlanningSession {
+}): Promise<PlanningSession> {
   const workflow = PlanningWorkflow.start(input);
   workflow.confirmRequirements({
     date: "2026-12-21",
@@ -226,7 +336,7 @@ export function runMockPlanningFlow(input: {
     activities: ["coffee", "activity"],
   });
   workflow.generateStrategies();
-  workflow.retrieveCandidates();
+  await workflow.retrieveCandidates();
   workflow.generateDrafts();
   workflow.session.segments.forEach((segment) =>
     workflow.selectCandidate(segment.id, segment.candidateSet.candidates[0].id),

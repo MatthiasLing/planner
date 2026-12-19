@@ -1,0 +1,124 @@
+{
+  "places": [
+    {
+      "id": "mock-coffee-001",
+      "location": { "latitude": 40.7358, "longitude": -74.0042 },
+      "displayName": { "text": "Daily Provisions" },
+      "primaryType": "cafe",
+      "category": "coffee",
+      "area": "West Village",
+      "formattedAddress": "29 Bedford Street, New York, NY",
+      "rating": 4.6,
+      "priceLevel": "PRICE_LEVEL_MODERATE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=Daily+Provisions+New+York"
+    },
+    {
+      "id": "mock-coffee-002",
+      "location": { "latitude": 40.7437, "longitude": -73.9997 },
+      "displayName": { "text": "Cafe Grumpy" },
+      "primaryType": "cafe",
+      "category": "coffee",
+      "area": "Chelsea",
+      "formattedAddress": "224 West 20th Street, New York, NY",
+      "rating": 4.4,
+      "priceLevel": "PRICE_LEVEL_MODERATE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=Cafe+Grumpy+New+York"
+    },
+    {
+      "id": "mock-coffee-003",
+      "location": { "latitude": 40.7216, "longitude": -73.9994 },
+      "displayName": { "text": "Maman" },
+      "primaryType": "cafe",
+      "category": "coffee",
+      "area": "SoHo",
+      "formattedAddress": "239 Centre Street, New York, NY",
+      "rating": 4.3,
+      "priceLevel": "PRICE_LEVEL_MODERATE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=Maman+SoHo+New+York"
+    },
+    {
+      "id": "mock-coffee-004",
+      "location": { "latitude": 40.7293, "longitude": -73.9868 },
+      "displayName": { "text": "La Cabra" },
+      "primaryType": "cafe",
+      "category": "coffee",
+      "area": "East Village",
+      "formattedAddress": "152 Second Avenue, New York, NY",
+      "rating": 4.5,
+      "priceLevel": "PRICE_LEVEL_MODERATE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=La+Cabra+New+York"
+    },
+    {
+      "id": "mock-coffee-005",
+      "location": { "latitude": 40.7167, "longitude": -73.9625 },
+      "displayName": { "text": "Devoción" },
+      "primaryType": "cafe",
+      "category": "coffee",
+      "area": "Williamsburg",
+      "formattedAddress": "69 Grand Street, Brooklyn, NY",
+      "rating": 4.6,
+      "priceLevel": "PRICE_LEVEL_MODERATE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=Devocion+Williamsburg+New+York"
+    },
+    {
+      "id": "mock-activity-001",
+      "location": { "latitude": 40.7480, "longitude": -74.0048 },
+      "displayName": { "text": "The High Line" },
+      "primaryType": "park",
+      "category": "activity",
+      "area": "Chelsea",
+      "formattedAddress": "Gansevoort Street, New York, NY",
+      "rating": 4.8,
+      "priceLevel": "PRICE_LEVEL_FREE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=The+High+Line+New+York"
+    },
+    {
+      "id": "mock-activity-002",
+      "location": { "latitude": 40.7308, "longitude": -73.9973 },
+      "displayName": { "text": "Washington Square Park" },
+      "primaryType": "park",
+      "category": "activity",
+      "area": "Greenwich Village",
+      "formattedAddress": "Washington Square, New York, NY",
+      "rating": 4.7,
+      "priceLevel": "PRICE_LEVEL_FREE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=Washington+Square+Park+New+York"
+    },
+    {
+      "id": "mock-activity-003",
+      "location": { "latitude": 40.7396, "longitude": -74.0089 },
+      "displayName": { "text": "Whitney Museum of American Art" },
+      "primaryType": "museum",
+      "category": "activity",
+      "area": "Meatpacking District",
+      "formattedAddress": "99 Gansevoort Street, New York, NY",
+      "rating": 4.6,
+      "priceLevel": "PRICE_LEVEL_EXPENSIVE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=Whitney+Museum+New+York"
+    },
+    {
+      "id": "mock-activity-004",
+      "location": { "latitude": 40.7496, "longitude": -73.9814 },
+      "displayName": { "text": "The Morgan Library & Museum" },
+      "primaryType": "museum",
+      "category": "activity",
+      "area": "Murray Hill",
+      "formattedAddress": "225 Madison Avenue, New York, NY",
+      "rating": 4.7,
+      "priceLevel": "PRICE_LEVEL_EXPENSIVE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=Morgan+Library+Museum+New+York"
+    },
+    {
+      "id": "mock-activity-005",
+      "location": { "latitude": 40.7425, "longitude": -74.0103 },
+      "displayName": { "text": "Little Island" },
+      "primaryType": "park",
+      "category": "activity",
+      "area": "Chelsea",
+      "formattedAddress": "Pier 55 at Hudson River Park, New York, NY",
+      "rating": 4.7,
+      "priceLevel": "PRICE_LEVEL_FREE",
+      "googleMapsUri": "https://www.google.com/maps/search/?api=1&query=Little+Island+New+York"
+    }
+  ]
+}

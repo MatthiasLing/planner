@@ -2,6 +2,15 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 
+function groupCandidatesByArea(candidates) {
+  return candidates.reduce((groups, candidate) => {
+    const area = candidate.place.area || "Other areas";
+    groups[area] ??= [];
+    groups[area].push(candidate);
+    return groups;
+  }, {});
+}
+
 const steps = [
   [
     "clarifying",
@@ -134,10 +143,12 @@ function App() {
       }
       if (session.state === "drafts_ready") {
         for (const segment of session.segments) {
-          await advance("selectCandidate", [
-            segment.id,
-            segment.candidateSet.candidates[0].id,
-          ]);
+          const firstCandidate = segment.candidateSet.candidates[0];
+          if (!firstCandidate) {
+            setError(`No candidates found for ${segment.category}.`);
+            return;
+          }
+          await advance("selectCandidate", [segment.id, firstCandidate.id]);
         }
         return;
       }
@@ -305,6 +316,31 @@ function App() {
               {session.strategies.length} strategies · {session.segments.length}{" "}
               segments · {session.drafts.length} drafts
             </p>
+            {session.segments.map((segment) => (
+              <div className="candidate-group" key={segment.id}>
+                <h3>{segment.category}</h3>
+                {Object.entries(
+                  groupCandidatesByArea(segment.candidateSet.candidates),
+                ).map(([area, candidates]) => (
+                  <div className="area-group" key={area}>
+                    <h4>{area}</h4>
+                    {candidates.map((candidate) => (
+                      <p className="candidate" key={candidate.id}>
+                        <strong>{candidate.place.name}</strong> ·{" "}
+                        {candidate.place.address}
+                        {candidate.sourceUrl && (
+                          <>
+                            {" "}
+                            ·{" "}
+                            <a href={candidate.sourceUrl}>{candidate.source}</a>
+                          </>
+                        )}
+                      </p>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ))}
             <pre>{JSON.stringify(session.events, null, 2)}</pre>
           </section>
         </>
