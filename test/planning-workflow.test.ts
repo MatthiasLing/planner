@@ -4,6 +4,11 @@ import { createGooglePlacesProvider } from "../domain/google-places";
 import { createTripRequirements } from "../domain/model";
 import { createMockPlacesProvider } from "../domain/mock-providers";
 import {
+  createLocalTransitProvider,
+  findNearestStation,
+  findStationPath,
+} from "../domain/local-transit";
+import {
   PlanningWorkflow,
   runMockPlanningFlow,
 } from "../domain/planning-workflow";
@@ -148,4 +153,75 @@ test("keeps mock candidates available for a broad NYC location", async () => {
     area: "New York City",
   });
   assert.equal(candidates.length, 5);
+});
+
+test("finds a local subway path between anchored places", () => {
+  const provider = createLocalTransitProvider();
+  const from = { latitude: 40.7359, longitude: -73.9906 };
+  const to = { latitude: 40.7167, longitude: -73.9625 };
+  const origin = findNearestStation(from);
+  const destination = findNearestStation(to);
+  const leg = provider.calculate({ from, to });
+  assert.equal(leg.feasible, true);
+  assert.ok(origin);
+  assert.ok(destination);
+  assert.deepEqual(
+    leg.routeStationIds,
+    findStationPath(origin.station.id, destination.station.id),
+  );
+  assert.ok((leg.routeStationIds?.length ?? 0) > 1);
+});
+
+test("routes selected venues and rejects an infeasible connection", async () => {
+  const calls: { from: unknown; to: unknown }[] = [];
+  let feasible = false;
+  const routes = {
+    calculate: (input: {
+      from: string | { latitude: number; longitude: number };
+      to: string | { latitude: number; longitude: number };
+    }) => {
+      calls.push(input);
+      return {
+        id: "route",
+        provider: "test",
+        from: "origin",
+        to: "destination",
+        mode: "subway",
+        durationMinutes: null,
+        walkingMinutes: 0,
+        transfers: null,
+        feasible,
+      };
+    },
+  };
+  const workflow = PlanningWorkflow.resume(
+    PlanningWorkflow.start({
+      projectId: 1,
+      prompt: "coffee and activity",
+    }).snapshot(),
+    { routes },
+  );
+  workflow.confirmRequirements({ activities: ["coffee", "activity"] });
+  workflow.generateStrategies();
+  await workflow.retrieveCandidates();
+  workflow.generateDrafts();
+  const [first, second] = workflow.snapshot().segments;
+  workflow.selectCandidate(first.id, first.candidateSet.candidates[0].id);
+  workflow.selectCandidate(second.id, second.candidateSet.candidates[0].id);
+  assert.deepEqual(calls.at(-1), {
+    from: first.candidateSet.candidates[0].place.location,
+    to: second.candidateSet.candidates[0].place.location,
+  });
+  assert.throws(() => workflow.validate(), /not connected by transit/);
+  feasible = true;
+  workflow.selectCandidate(first.id, first.candidateSet.candidates[1].id);
+  assert.deepEqual(
+    calls.at(-1)?.from,
+    first.candidateSet.candidates[1].place.location,
+  );
+  assert.equal(
+    workflow.snapshot().drafts[0].segments[1].transitLeg?.feasible,
+    true,
+  );
+  assert.equal(workflow.validate().state, "validated");
 });

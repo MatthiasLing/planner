@@ -1,0 +1,20 @@
+{
+  "stations": [
+    { "id": "union-square", "name": "14 St–Union Sq", "latitude": 40.7359, "longitude": -73.9906, "lines": ["4", "5", "6", "L", "N", "Q", "R", "W"] },
+    { "id": "west-4th", "name": "W 4 St–Washington Sq", "latitude": 40.7323, "longitude": -74.0007, "lines": ["A", "B", "C", "D", "E", "F", "M"] },
+    { "id": "14th-8th", "name": "14 St", "latitude": 40.7403, "longitude": -74.0027, "lines": ["A", "C", "E", "L"] },
+    { "id": "34th-8th", "name": "34 St–Penn Station", "latitude": 40.7523, "longitude": -73.9935, "lines": ["A", "C", "E"] },
+    { "id": "34th-herald", "name": "34 St–Herald Sq", "latitude": 40.7496, "longitude": -73.9879, "lines": ["B", "D", "F", "M", "N", "Q", "R", "W"] },
+    { "id": "times-square", "name": "Times Sq–42 St", "latitude": 40.7553, "longitude": -73.9877, "lines": ["1", "2", "3", "7", "A", "C", "E", "N", "Q", "R", "W", "S"] },
+    { "id": "bedford-avenue", "name": "Bedford Av", "latitude": 40.7173, "longitude": -73.9566, "lines": ["L"] }
+  ],
+  "connections": [
+    ["union-square", "west-4th"],
+    ["union-square", "14th-8th"],
+    ["union-square", "bedford-avenue"],
+    ["14th-8th", "34th-8th"],
+    ["34th-8th", "times-square"],
+    ["34th-herald", "times-square"],
+    ["union-square", "34th-herald"]
+  ]
+}

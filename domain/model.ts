@@ -52,10 +52,11 @@ export interface TransitLeg {
   from: string;
   to: string;
   mode: string;
-  durationMinutes: number;
+  durationMinutes: number | null;
   walkingMinutes: number;
-  transfers: number;
+  transfers: number | null;
   feasible: boolean;
+  routeStationIds?: string[];
 }
 export interface Segment {
   id: string;

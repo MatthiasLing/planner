@@ -32,8 +32,9 @@ export interface PlacesProvider {
   search(input: { category?: string; area?: string }): Promise<Candidate[]>;
 }
 export interface RoutesProvider {
-  calculate(input: { from: string; to: string }): TransitLeg;
+  calculate(input: { from: RoutePoint; to: RoutePoint }): TransitLeg;
 }
+export type RoutePoint = string | { latitude: number; longitude: number };
 
 export function createMockPlacesProvider(): PlacesProvider {
   return {
@@ -74,8 +75,8 @@ export function createMockRoutesProvider(): RoutesProvider {
     calculate: ({ from, to }) =>
       createTransitLeg({
         provider: "mock-routes",
-        from,
-        to,
+        from: String(from),
+        to: String(to),
         mode: "transit",
         durationMinutes: 18,
         walkingMinutes: 8,
