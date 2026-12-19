@@ -7,30 +7,42 @@ export interface TransitStation {
   name: string;
   latitude: number;
   longitude: number;
-  lines: string[];
 }
 
 export interface TransitNetwork {
-  source?: string;
-  feedVersion?: string | null;
-  feedStartDate?: string | null;
-  feedEndDate?: string | null;
-  generatedAt?: string;
   stations: TransitStation[];
   connections: [string, string][];
 }
 
 const defaultNetwork: TransitNetwork = {
-  source: transitData.source,
-  feedVersion: transitData.feedVersion,
-  feedStartDate: transitData.feedStartDate,
-  feedEndDate: transitData.feedEndDate,
-  generatedAt: transitData.generatedAt,
   stations: transitData.stations,
   connections: transitData.connections.map(
     ([from, to]) => [from, to] as [string, string],
   ),
 };
+
+interface TransitGraphCache {
+  graph: Map<string, string[]>;
+  paths: Map<string, string[] | null>;
+}
+
+const graphCache = new WeakMap<TransitNetwork, TransitGraphCache>();
+
+function getTransitGraph(network: TransitNetwork): TransitGraphCache {
+  const cached = graphCache.get(network);
+  if (cached) return cached;
+
+  const graph = new Map<string, string[]>();
+  network.stations.forEach(({ id }) => graph.set(id, []));
+  network.connections.forEach(([from, to]) => {
+    graph.get(from)?.push(to);
+    graph.get(to)?.push(from);
+  });
+
+  const result = { graph, paths: new Map<string, string[] | null>() };
+  graphCache.set(network, result);
+  return result;
+}
 
 function distanceMeters(
   left: { latitude: number; longitude: number },
@@ -64,12 +76,12 @@ export function findStationPath(
   toStationId: string,
   network: TransitNetwork = defaultNetwork,
 ): string[] | null {
-  const graph = new Map<string, string[]>();
-  network.stations.forEach(({ id }) => graph.set(id, []));
-  network.connections.forEach(([from, to]) => {
-    graph.get(from)?.push(to);
-    graph.get(to)?.push(from);
-  });
+  const cache = getTransitGraph(network);
+  const cacheKey = `${fromStationId}\u0000${toStationId}`;
+  if (cache.paths.has(cacheKey)) {
+    const path = cache.paths.get(cacheKey);
+    return path ? [...path] : null;
+  }
 
   const queue = [fromStationId];
   const previous = new Map<string, string | null>([[fromStationId, null]]);
@@ -83,15 +95,17 @@ export function findStationPath(
         path.unshift(station);
         station = previous.get(station) ?? null;
       }
-      return path;
+      cache.paths.set(cacheKey, path);
+      return [...path];
     }
-    graph.get(current)?.forEach((neighbor) => {
+    cache.graph.get(current)?.forEach((neighbor) => {
       if (!previous.has(neighbor)) {
         previous.set(neighbor, current);
         queue.push(neighbor);
       }
     });
   }
+  cache.paths.set(cacheKey, null);
   return null;
 }
 
